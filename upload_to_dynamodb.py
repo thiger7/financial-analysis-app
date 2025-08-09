@@ -1,11 +1,6 @@
 import json
 import boto3
-import os
 from decimal import Decimal
-from dotenv import load_dotenv
-
-# 環境変数を読み込み
-load_dotenv()
 
 def upload_to_dynamodb():
     # JSONファイルを読み込み
