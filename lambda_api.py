@@ -30,55 +30,7 @@ def cors_response(status_code, body):
         'body': json.dumps(body, default=decimal_default, ensure_ascii=False)
     }
 
-def get_all_companies():
-    """全企業リストを取得（重複排除済み）"""
-    try:
-        response = table.scan(
-            ProjectionExpression='company_name, security_code, filing_date'
-        )
-        
-        # 企業名をキーとした辞書で重複を排除
-        companies_dict = {}
-        for item in response['Items']:
-            company_name = item['company_name']
-            filing_date = item.get('filing_date', '')
-            
-            if company_name not in companies_dict:
-                companies_dict[company_name] = {
-                    'company_name': company_name,
-                    'security_code': item['security_code'],
-                    'filing_dates': [filing_date] if filing_date else [],
-                    'latest_filing_date': filing_date
-                }
-            else:
-                # 既存企業の場合、決算日リストに追加
-                if filing_date and filing_date not in companies_dict[company_name]['filing_dates']:
-                    companies_dict[company_name]['filing_dates'].append(filing_date)
-                    # 最新の決算日を更新
-                    if filing_date > companies_dict[company_name]['latest_filing_date']:
-                        companies_dict[company_name]['latest_filing_date'] = filing_date
-        
-        # 決算日をソートして整理
-        for company_name, company_data in companies_dict.items():
-            company_data['filing_dates'].sort(reverse=True)  # 新しい順
-            # 年度リストも追加
-            company_data['available_years'] = sorted(list(set([
-                date[:4] for date in company_data['filing_dates'] if date
-            ])), reverse=True)
-        
-        companies = list(companies_dict.values())
-        
-        # 会社名でソート
-        companies.sort(key=lambda x: x['company_name'])
-        
-        return cors_response(200, {
-            'companies': companies,
-            'count': len(companies)
-        })
-    
-    except Exception as e:
-        print(f"Error getting companies: {str(e)}")
-        return cors_response(500, {'error': 'Internal server error'})
+
 
 def get_company_financial_data(company_name, filing_year=None):
     """特定企業の財務データを取得（年度指定可能）"""
@@ -353,43 +305,6 @@ def get_company_analysis(company_name):
             return cors_response(408, {'error': 'AI analysis service timeout'})
         return cors_response(500, {'error': 'Internal server error'})
 
-def compare_companies(company_names):
-    """複数企業の比較データを取得"""
-    try:
-        print(f"Comparing companies: {company_names}")
-        companies_data = []
-        
-        for company_name in company_names:
-            print(f"Processing company: '{company_name}'")
-            response = table.scan(
-                FilterExpression=Attr('company_name').eq(company_name)
-            )
-            
-            if response['Items']:
-                company_data = response['Items'][0]
-                companies_data.append({
-                    'company_name': company_data.get('company_name'),
-                    'revenue': float(company_data.get('revenue', 0)),
-                    'operating_profit': float(company_data.get('operating_profit', 0)),
-                    'net_income': float(company_data.get('net_income', 0)),
-                    'assets': float(company_data.get('assets', 0)),
-                    'equity_ratio': (float(company_data.get('net_assets', 0)) / 
-                                   float(company_data.get('assets', 1))) * 100,
-                    'company_type': analyze_company_type(
-                        float(company_data.get('operating_cf', 0)),
-                        float(company_data.get('investing_cf', 0)),
-                        float(company_data.get('financing_cf', 0))
-                    )
-                })
-        
-        return cors_response(200, {
-            'companies': companies_data,
-            'count': len(companies_data)
-        })
-    
-    except Exception as e:
-        print(f"Error comparing companies: {str(e)}")
-        return cors_response(500, {'error': 'Internal server error'})
 
 def lambda_handler(event, context):
     """Lambda関数のメインハンドラー"""
@@ -416,10 +331,9 @@ def lambda_handler(event, context):
         print(f"Query params: {query_params}")
         
         if method == 'GET':
-            if path == '/companies':
-                return get_all_companies()
+            # 企業一覧エンドポイントは廃止（検索機能のみ使用）
             
-            elif path.startswith('/company/'):
+            if path.startswith('/company/'):
                 # /company/{company_name} から会社名を抽出
                 company_name = path.split('/company/')[-1]
                 filing_year = query_params.get('year')
@@ -447,15 +361,6 @@ def lambda_handler(event, context):
                 else:
                     return cors_response(400, {'error': 'Search query required'})
             
-            elif path == '/compare':
-                company_ids = query_params.get('ids', '')
-                if company_ids:
-                    import urllib.parse
-                    company_names = [urllib.parse.unquote(name.strip()) 
-                                   for name in company_ids.split(',')]
-                    return compare_companies(company_names)
-                else:
-                    return cors_response(400, {'error': 'Company IDs required'})
             
             elif path.startswith('/analysis/'):
                 # /analysis/{company_name} から会社名を抽出
