@@ -11,15 +11,14 @@ from bs4 import XMLParsedAsHTMLWarning
 # XMLパース警告を抑制
 warnings.filterwarnings("ignore", category=XMLParsedAsHTMLWarning)
 
-def extract_zip_files(download_dir="download_file"):
-    """ZIPファイルを解凍し、.xbrl以外のファイルを削除する"""
+def extract_zip_files(download_dir="download_file", clean_existing=False):
+    """ZIPファイルを解凍し、フラット構造で.xbrlファイルを配置する"""
     zip_files = glob.glob(os.path.join(download_dir, "*.zip"))
     
     for zip_file in zip_files:
         company_name = os.path.splitext(os.path.basename(zip_file))[0]
         
         # ZIPファイルの内容に基づいてユニークな解凍ディレクトリを作成
-        # 複数年度対応のため、ZIPファイル名ベースでディレクトリ作成
         extract_dir = os.path.join(download_dir, f"{company_name}_temp_{os.path.getmtime(zip_file)}")
         
         try:
@@ -29,32 +28,44 @@ def extract_zip_files(download_dir="download_file"):
             # .xbrl以外のファイルを削除
             cleanup_non_xbrl_files(extract_dir)
             
-            # 解凍後、企業名ディレクトリに統合
+            # 企業ディレクトリの準備
             final_dir = os.path.join(download_dir, company_name)
+            
+            # 既存のXBRL構造をクリーンアップ（オプション）
+            if clean_existing and os.path.exists(final_dir):
+                xbrl_subdir = os.path.join(final_dir, "XBRL")
+                if os.path.exists(xbrl_subdir):
+                    print(f"既存のXBRL構造をクリーンアップ: {company_name}")
+                    import shutil
+                    shutil.rmtree(xbrl_subdir, ignore_errors=True)
+            
             if not os.path.exists(final_dir):
                 os.makedirs(final_dir)
             
-            # XBRLファイルを企業ディレクトリに移動
+            # jpcrp030000で始まるXBRLファイルのみを企業ディレクトリ直下に移動
+            moved_files = []
             for root, dirs, files in os.walk(extract_dir):
                 for file in files:
-                    if file.endswith('.xbrl'):
+                    if file.endswith('.xbrl') and file.startswith('jpcrp030000'):
                         src_path = os.path.join(root, file)
-                        # 相対パス構造を保持してコピー
-                        rel_path = os.path.relpath(src_path, extract_dir)
-                        dst_path = os.path.join(final_dir, rel_path)
-                        
-                        # ディレクトリ構造を作成
-                        os.makedirs(os.path.dirname(dst_path), exist_ok=True)
+                        # ファイル名のみを使用してフラット構造で配置
+                        dst_path = os.path.join(final_dir, file)
                         
                         # ファイル移動（既存ファイルは上書きしない）
                         if not os.path.exists(dst_path):
                             os.rename(src_path, dst_path)
+                            moved_files.append(file)
+                        else:
+                            print(f"ファイル既存のためスキップ: {file}")
+                    elif file.endswith('.xbrl'):
+                        print(f"jpcrp030000以外のためスキップ: {file}")
+            
+            if moved_files:
+                print(f"解凍完了: {company_name} ({len(moved_files)}ファイル)")
             
             # 一時ディレクトリを削除
             import shutil
             shutil.rmtree(extract_dir, ignore_errors=True)
-            
-            print(f"解凍完了: {company_name}")
             
         except Exception as e:
             print(f"解凍エラー {zip_file}: {e}")
@@ -78,6 +89,28 @@ def cleanup_non_xbrl_files(directory):
                     os.rmdir(dir_path)
             except Exception:
                 pass
+
+def cleanup_existing_companies(download_dir="download_file"):
+    """既存の企業ディレクトリからjpcrp030000以外のXBRLファイルを削除"""
+    company_dirs = [d for d in os.listdir(download_dir) 
+                   if os.path.isdir(os.path.join(download_dir, d)) and not d.endswith('.zip')]
+    
+    for company_name in company_dirs:
+        company_dir = os.path.join(download_dir, company_name)
+        removed_count = 0
+        
+        # 企業ディレクトリ内のファイルをチェック
+        for file in os.listdir(company_dir):
+            if file.endswith('.xbrl') and not file.startswith('jpcrp030000'):
+                file_path = os.path.join(company_dir, file)
+                try:
+                    os.remove(file_path)
+                    removed_count += 1
+                except Exception as e:
+                    print(f"ファイル削除エラー {file}: {e}")
+        
+        if removed_count > 0:
+            print(f"{company_name}: {removed_count}個のjpcrp030000以外のファイルを削除")
 
 def extract_security_code_and_filing_date(file_path):
     """ファイル名からEDINETコードと提出日を抽出"""
@@ -218,8 +251,12 @@ def format_for_dynamodb(company_name, financial_data, edinet_code, filing_date, 
     return dynamodb_item
 
 def main():
-    # ZIPファイルを解凍
-    extract_zip_files()
+    # 既存企業ディレクトリからjpcrp030000以外のXBRLファイルを削除
+    print("既存ファイルのクリーンアップを開始...")
+    cleanup_existing_companies()
+    
+    # ZIPファイルを解凍（既存のXBRL構造をクリーンアップ）
+    extract_zip_files(clean_existing=True)
     
     # 既存データを読み込み
     existing_data = []
@@ -386,19 +423,31 @@ def main():
     
     print(f"\n{len(results)}社の新しい財務データを追加しました（合計: {len(all_data)}社）")
     
-    # 処理成功したファイルに対応するZIPファイルのみ削除（容量節約）
-    # 注意: 企業名だけでなく、実際に処理したファイルパスから対応するZIPを特定
-    processed_zip_paths = set()
+    # 処理成功した企業とjpcrp030000ファイルが既存の企業のZIPファイルを削除
+    zip_files_to_delete = set()
+    
+    # 処理成功した企業のZIPファイル
     for unique_key, file_path in all_files_to_process.items():
         company_name = unique_key.split('_')[0] if '_' in unique_key else unique_key
         if company_name in processed_companies:
-            # 処理成功した企業のZIPファイルパスを記録
             zip_path = f"download_file/{company_name}.zip"
             if os.path.exists(zip_path):
-                processed_zip_paths.add(zip_path)
+                zip_files_to_delete.add(zip_path)
+    
+    # jpcrp030000ファイルが既存の企業のZIPファイルも削除
+    all_zip_files = glob.glob("download_file/*.zip")
+    for zip_path in all_zip_files:
+        company_name = os.path.splitext(os.path.basename(zip_path))[0]
+        company_dir = f"download_file/{company_name}"
+        
+        # 企業ディレクトリが存在し、jpcrp030000ファイルが含まれている場合
+        if os.path.exists(company_dir):
+            jpcrp_files = glob.glob(f"{company_dir}/jpcrp030000*.xbrl")
+            if jpcrp_files:
+                zip_files_to_delete.add(zip_path)
     
     deleted_count = 0
-    for zip_path in processed_zip_paths:
+    for zip_path in zip_files_to_delete:
         try:
             os.remove(zip_path)
             deleted_count += 1
