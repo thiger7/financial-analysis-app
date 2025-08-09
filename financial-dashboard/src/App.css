@@ -27,6 +27,57 @@ body {
   text-align: center;
 }
 
+/* 検索ウェルカムセクション */
+.search-welcome {
+  text-align: center;
+  margin-bottom: 2rem;
+  padding: 2rem;
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+}
+
+.search-welcome h2 {
+  color: #2d3748;
+  margin-bottom: 0.5rem;
+  font-size: 2rem;
+}
+
+.search-welcome p {
+  color: #718096;
+  font-size: 1.1rem;
+}
+
+/* 検索手順 */
+.search-instructions {
+  background: white;
+  padding: 2rem;
+  border-radius: 12px;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+  margin-top: 2rem;
+}
+
+.search-instructions h3 {
+  color: #2d3748;
+  margin-bottom: 1rem;
+}
+
+.search-instructions ul {
+  list-style: none;
+  padding-left: 0;
+}
+
+.search-instructions li {
+  padding: 0.5rem 0;
+  color: #4a5568;
+  font-size: 1rem;
+}
+
+.search-instructions li:before {
+  content: "💡 ";
+  margin-right: 0.5rem;
+}
+
 .App-header h1 {
   font-size: 2.5rem;
   margin-bottom: 0.5rem;

@@ -5,7 +5,6 @@ import { apiService } from './services/api';
 import { Company } from './types';
 import CompanySelector from './components/CompanySelector';
 import CompanyDetail from './pages/CompanyDetail';
-import CompanyComparisonPage from './pages/CompanyComparison';
 import './App.css';
 
 // メインページコンポーネント
@@ -22,15 +21,14 @@ const MainPage: React.FC = () => {
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  // 企業リストの取得（デバウンスされた検索クエリに応じて切り替え）
+  // 検索時のみ企業データを取得（初期表示では取得しない）
   const { data: companies = [], error: companiesError, isLoading: companiesLoading } = useSWR<Company[]>(
-    debouncedSearchQuery ? ['search', debouncedSearchQuery] : 'companies',
-    async (key: string | string[]) => {
-      console.log('SWR fetching:', key);
+    debouncedSearchQuery ? ['search', debouncedSearchQuery] : null,
+    async () => {
+      if (!debouncedSearchQuery) return [];
+      console.log('SWR fetching search:', debouncedSearchQuery);
       try {
-        const result = debouncedSearchQuery ? 
-          await apiService.searchCompanies(debouncedSearchQuery) : 
-          await apiService.getCompanies();
+        const result = await apiService.searchCompanies(debouncedSearchQuery);
         console.log('SWR result:', result);
         return result;
       } catch (error) {
@@ -49,11 +47,6 @@ const MainPage: React.FC = () => {
     setSearchQuery(query);
   };
 
-  const handleCompanyComparison = (companyNames: string[]) => {
-    // 比較ページに遷移
-    const encodedNames = companyNames.map(name => encodeURIComponent(name)).join(',');
-    window.location.href = `/compare?companies=${encodedNames}`;
-  };
 
   // エラーメッセージ統合とログ出力
   const error = companiesError;
@@ -86,7 +79,6 @@ const MainPage: React.FC = () => {
           companies={companies}
           onCompanySelect={handleCompanySelect}
           onCompanySearch={handleCompanySearch}
-          onCompanyComparison={handleCompanyComparison}
           loading={loading}
           searchQuery={searchQuery}
         />
@@ -102,7 +94,6 @@ function App() {
         <Routes>
           <Route path="/" element={<MainPage />} />
           <Route path="/detail/:companyName" element={<CompanyDetail />} />
-          <Route path="/compare" element={<CompanyComparisonPage />} />
         </Routes>
       </div>
     </Router>
