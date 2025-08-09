@@ -69,8 +69,8 @@ def download_xbrl_in_zip(securities_report_DocAndFilename_list, number_of_lists,
         
 def main():
     # ▼▼▼集める期間▼▼▼
-    start_date = datetime.date(2024, 7, 1)
-    end_date = datetime.date(2024, 7, 31)
+    start_date = datetime.date(2025, 6, 1)
+    end_date = datetime.date(2025, 6, 30)
     day_list = make_day_list(start_date, end_date)
     
     securities_report_doc_list = make_doc_id_list(day_list)
