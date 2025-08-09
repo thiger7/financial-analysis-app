@@ -2,8 +2,10 @@
 financial-dashboard/.env
 .claude
 download_file/*
+succeeded/*
 !download_file/.gitkeep
 financial_data.json
+financial_data_copy.json
 
 # Lambda deployment files
 *.zip
