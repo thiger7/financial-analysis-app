@@ -70,6 +70,28 @@ def extract_zip_files(download_dir="download_file", clean_existing=False):
         except Exception as e:
             print(f"解凍エラー {zip_file}: {e}")
 
+def move_file_to_succeeded(file_path):
+    """処理済みファイルをsucceededフォルダに移動"""
+    import shutil
+    
+    # download_file/企業名/ファイル名.xbrl の形式
+    path_parts = file_path.split('/')
+    if len(path_parts) >= 3 and path_parts[0] == "download_file":
+        company_name = path_parts[1]
+        filename = path_parts[-1]
+        
+        # succeededフォルダの企業ディレクトリを作成
+        succeeded_dir = f"download_file/succeeded/{company_name}"
+        os.makedirs(succeeded_dir, exist_ok=True)
+        
+        # ファイル移動
+        dest_path = os.path.join(succeeded_dir, filename)
+        try:
+            shutil.move(file_path, dest_path)
+            print(f"  → {filename} を succeeded/{company_name}/ に移動")
+        except Exception as e:
+            print(f"  ⚠️  ファイル移動エラー: {e}")
+
 def cleanup_non_xbrl_files(directory):
     """指定ディレクトリ内の.xbrl以外のファイルを削除"""
     for root, dirs, files in os.walk(directory, topdown=False):
@@ -271,8 +293,11 @@ def main():
     except FileNotFoundError:
         print("既存のfinancial_data.jsonが見つかりません。新規作成します。")
     
-    # XBRLファイルを検索し、企業ごとに1つだけ選ぶ
-    all_xbrl_files = glob.glob("download_file/**/*.xbrl", recursive=True)
+    # succeededフォルダ内は除外してXBRLファイルを検索
+    all_xbrl_files = [
+        f for f in glob.glob("download_file/**/*.xbrl", recursive=True)
+        if "/succeeded/" not in f
+    ]
     
     if not all_xbrl_files:
         print("XBRLファイルが見つかりません")
@@ -411,6 +436,9 @@ def main():
             dynamodb_item = format_for_dynamodb(company_name, financial_data, edinet_code, filing_date, security_code)
             results.append(dynamodb_item)
             processed_companies.add(company_name)  # 処理成功した企業を記録
+            
+            # 処理済みファイルをsucceededフォルダに移動
+            move_file_to_succeeded(file_path)
             
             print(f"{company_name} ({filing_date}): データ取得完了 (証券コード: {security_code or 'N/A'})")
         else:
