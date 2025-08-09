@@ -1,15 +1,29 @@
 # 財務分析システム
 
-EDINET APIから日本企業のXBRLファイルをダウンロードし、財務データを抽出してAWS DynamoDBに格納するシステムです。
+EDINET APIから日本企業のXBRLファイルをダウンロードし、財務データを抽出・分析する統合プラットフォームです。
+AWS Lambda、DynamoDB、React、Gemini AIを組み合わせた現代的なフルスタック財務分析システムです。
 
 ## 機能
 
+### バックエンド
 - EDINET APIから企業のXBRLファイルを自動ダウンロード
 - XBRLファイルから10項目の財務指標を抽出
-- DynamoDB対応のJSON形式で出力
 - AWS DynamoDBへの自動アップロード
+- AWS Lambda Function URLによるRESTful API
+- Gemini 2.5-flash AI統合による企業分析
+- 企業検索・比較機能
 - 売上総利益の自動計算機能（売上高-売上原価）
 - IFRS/JGAAP両基準に対応
+
+### フロントエンド
+- React + TypeScript による企業財務ダッシュボード
+- Rechartsを使った財務チャート可視化
+  - バランスシート図（資産 vs 負債+純資産）
+  - 損益計算書階段グラフ
+  - キャッシュフロー分析（企業タイプ判定付き）
+- 企業検索・選択UI（デバウンス機能付き）
+- AI企業分析表示（ReactMarkdown対応）
+- レスポンシブデザイン
 
 ## 抽出される財務指標
 
@@ -24,14 +38,36 @@ EDINET APIから日本企業のXBRLファイルをダウンロードし、財務
 9. **投資キャッシュフロー** (investing_cf)
 10. **財務キャッシュフロー** (financing_cf)
 
-## 必要な環境
+## システム構成
 
 ```
-Python 3.x
+├── バックエンド (AWS Lambda + DynamoDB)
+│   ├── Lambda Function URL (RESTful API)
+│   ├── Gemini AI統合
+│   └── DynamoDB データストレージ
+└── フロントエンド (React SPA)
+    ├── 企業検索・選択
+    ├── 財務チャート可視化
+    └── AI分析表示
+```
+
+## 必要な環境
+
+### バックエンド
+```
+Python 3.9+
+AWS CLI
+```
+
+### フロントエンド
+```
+Node.js 16+
+npm または yarn
 ```
 
 ## 依存関係
 
+### Python (バックエンド)
 ```
 requests
 python-dotenv
@@ -40,9 +76,24 @@ lxml
 boto3
 ```
 
+### React (フロントエンド)
+```
+react
+typescript
+recharts
+react-router-dom
+swr
+react-markdown
+```
+
 インストール:
 ```bash
+# バックエンド
 pip install -r requirements.txt
+
+# フロントエンド
+cd financial-dashboard
+npm install
 ```
 
 ## 環境設定
@@ -51,6 +102,7 @@ pip install -r requirements.txt
 
 ```
 EDINET_API_KEY=your_edinet_api_key
+GEMINI_API_KEY=your_gemini_api_key
 AWS_ACCESS_KEY_ID=your_aws_access_key
 AWS_SECRET_ACCESS_KEY=your_aws_secret_key
 AWS_DEFAULT_REGION=ap-northeast-1
@@ -58,7 +110,9 @@ AWS_DEFAULT_REGION=ap-northeast-1
 
 ## 使用方法
 
-### 1. XBRLファイルのダウンロード
+### バックエンドセットアップ
+
+#### 1. XBRLファイルのダウンロード
 
 ```bash
 python xbrlfile_collect.py
@@ -66,19 +120,15 @@ python xbrlfile_collect.py
 
 EDINET APIから企業のXBRLファイルをダウンロードし、`download_file`ディレクトリに保存します。
 
-### 2. 財務データの抽出
+#### 2. 財務データの抽出
 
 ```bash
 python collect_financial_data.py
 ```
 
 ダウンロードしたXBRLファイルから財務データを抽出し、`financial_data.json`に保存します。
-- ZIPファイルの自動解凍
-- .xbrl以外のファイルの自動削除（ストレージ最適化）
-- 複数のXBRL要素キーによるフォールバック検索
-- DynamoDB互換のJSON形式で出力
 
-### 3. DynamoDBへのアップロード
+#### 3. DynamoDBへのアップロード
 
 ```bash
 python upload_to_dynamodb.py
@@ -86,17 +136,88 @@ python upload_to_dynamodb.py
 
 抽出した財務データをAWS DynamoDBテーブル「company-earnings」にアップロードします。
 
+#### 4. Lambda関数のデプロイ
+
+```bash
+# Lambda関数をzipファイル化
+zip lambda_function.zip lambda_api.py
+
+# AWS CLIでLambda関数を作成・更新
+aws lambda create-function \
+  --function-name financial-dashboard-api \
+  --runtime python3.9 \
+  --role arn:aws:iam::YOUR_ACCOUNT:role/lambda-role \
+  --handler lambda_api.lambda_handler \
+  --zip-file fileb://lambda_function.zip
+
+# Function URLを有効化
+aws lambda create-function-url-config \
+  --function-name financial-dashboard-api \
+  --auth-type NONE \
+  --cors AllowMethods=GET,POST,PUT,DELETE \
+      AllowOrigins=* \
+      AllowHeaders=*
+```
+
+### フロントエンドセットアップ
+
+#### 1. 開発サーバー起動
+
+```bash
+cd financial-dashboard
+npm start
+```
+
+#### 2. ビルド・デプロイ
+
+```bash
+# 本番ビルド
+npm run build
+
+# S3デプロイ (例)
+aws s3 sync build/ s3://your-bucket-name --delete
+```
+
+### API エンドポイント
+
+Lambda Function URLで以下のエンドポイントを提供:
+
+- `GET /companies` - 全企業一覧取得
+- `GET /company/{company_name}` - 個別企業データ取得
+- `GET /search?q={query}` - 企業検索
+- `GET /compare?ids={company1,company2}` - 企業比較
+- `GET /analysis/{company_name}` - Gemini 2.5-flash AI企業分析
+
 ## ファイル構成
 
 ```
 financial_analysis/
-├── xbrlfile_collect.py        # XBRLファイルダウンロード
-├── collect_financial_data.py  # 財務データ抽出
-├── upload_to_dynamodb.py      # DynamoDBアップロード
-├── requirements.txt           # 依存関係
-├── .env                      # 環境変数（要作成）
-├── financial_data.json       # 抽出された財務データ
-└── download_file/            # ダウンロードファイル格納
+├── バックエンド
+│   ├── xbrlfile_collect.py        # XBRLファイルダウンロード
+│   ├── collect_financial_data.py  # 財務データ抽出
+│   ├── upload_to_dynamodb.py      # DynamoDBアップロード
+│   ├── lambda_api.py              # Lambda Function API
+│   ├── requirements.txt           # Python依存関係
+│   ├── .env                      # 環境変数（要作成）
+│   ├── financial_data.json       # 抽出された財務データ
+│   └── download_file/            # ダウンロードファイル格納
+├── フロントエンド
+│   └── financial-dashboard/
+│       ├── src/
+│       │   ├── components/       # Reactコンポーネント
+│       │   │   ├── CompanySelector.tsx
+│       │   │   ├── FinancialCharts.tsx
+│       │   │   └── CompanyComparison.tsx
+│       │   ├── pages/           # ページコンポーネント
+│       │   │   ├── CompanyDetail.tsx
+│       │   │   └── CompanyComparison.tsx
+│       │   ├── services/        # APIサービス
+│       │   │   └── api.ts
+│       │   ├── types.ts         # TypeScript型定義
+│       │   └── config.ts        # 設定ファイル
+│       ├── package.json         # Node.js依存関係
+│       └── public/              # 静的ファイル
+└── README.md
 ```
 
 ## 出力形式
@@ -122,15 +243,33 @@ financial_analysis/
 }
 ```
 
-## 特徴
+## 主要機能詳細
 
+### 財務チャート可視化
+- **バランスシート図**: 資産と負債+純資産のバランス表示、自己資本比率算出
+- **損益計算書階段グラフ**: 売上高→売上総利益→営業利益→当期純利益の階層表示
+- **キャッシュフロー分析**: 営業・投資・財務CFと企業健全性タイプ判定
+  - 優良企業タイプ、積極投資タイプ、選択と集中タイプ等を自動判定
+
+### AI企業分析 (Gemini 2.5-flash)
+- 企業概要の自動生成（事業内容・技術的特徴を含む）
+- 収益性・安全性・キャッシュフロー分析
+- 投資観点からの総合評価
+- マークダウン形式で見やすく表示
+- thinking機能無効化で高速応答
+
+### 技術特徴
 - **包括的なデータ抽出**: 10種類の主要財務指標を一括取得
 - **柔軟なXBRL対応**: 複数のXBRL要素キーによるフォールバック機能
 - **自動計算機能**: 売上総利益が直接取得できない場合の自動計算
 - **IFRS/JGAAP対応**: 両会計基準のXBRL要素に対応
+- **外部依存なし**: urllib使用でLambdaレイヤー不要
+- **最新AI技術**: Gemini 2.5-flash使用、thinking機能無効化で高速応答
+- **レスポンシブ対応**: スマートフォンでも利用可能
 
-## 制限事項
+## 制限事項・注意事項
 
 - EDINET APIキーが必要
+- Gemini APIキーが必要
 - AWS DynamoDBの利用権限が必要
 - 一部企業で特定指標が取得できない場合があります
