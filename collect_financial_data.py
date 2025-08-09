@@ -17,17 +17,44 @@ def extract_zip_files(download_dir="download_file"):
     
     for zip_file in zip_files:
         company_name = os.path.splitext(os.path.basename(zip_file))[0]
-        extract_dir = os.path.join(download_dir, company_name)
         
-        if os.path.exists(extract_dir):
-            continue
-            
+        # ZIPファイルの内容に基づいてユニークな解凍ディレクトリを作成
+        # 複数年度対応のため、ZIPファイル名ベースでディレクトリ作成
+        extract_dir = os.path.join(download_dir, f"{company_name}_temp_{os.path.getmtime(zip_file)}")
+        
         try:
             with zipfile.ZipFile(zip_file, 'r') as zip_ref:
                 zip_ref.extractall(extract_dir)
             
             # .xbrl以外のファイルを削除
             cleanup_non_xbrl_files(extract_dir)
+            
+            # 解凍後、企業名ディレクトリに統合
+            final_dir = os.path.join(download_dir, company_name)
+            if not os.path.exists(final_dir):
+                os.makedirs(final_dir)
+            
+            # XBRLファイルを企業ディレクトリに移動
+            for root, dirs, files in os.walk(extract_dir):
+                for file in files:
+                    if file.endswith('.xbrl'):
+                        src_path = os.path.join(root, file)
+                        # 相対パス構造を保持してコピー
+                        rel_path = os.path.relpath(src_path, extract_dir)
+                        dst_path = os.path.join(final_dir, rel_path)
+                        
+                        # ディレクトリ構造を作成
+                        os.makedirs(os.path.dirname(dst_path), exist_ok=True)
+                        
+                        # ファイル移動（既存ファイルは上書きしない）
+                        if not os.path.exists(dst_path):
+                            os.rename(src_path, dst_path)
+            
+            # 一時ディレクトリを削除
+            import shutil
+            shutil.rmtree(extract_dir, ignore_errors=True)
+            
+            print(f"解凍完了: {company_name}")
             
         except Exception as e:
             print(f"解凍エラー {zip_file}: {e}")
@@ -194,6 +221,19 @@ def main():
     # ZIPファイルを解凍
     extract_zip_files()
     
+    # 既存データを読み込み
+    existing_data = []
+    existing_combinations = set()
+    try:
+        with open('financial_data.json', 'r', encoding='utf-8') as f:
+            existing_data = json.load(f)
+            for item in existing_data:
+                company_name = item["company_name"]["S"]
+                filing_date = item.get("filing_date", {}).get("S", "")
+                existing_combinations.add((company_name, filing_date))
+    except FileNotFoundError:
+        print("既存のfinancial_data.jsonが見つかりません。新規作成します。")
+    
     # XBRLファイルを検索し、企業ごとに1つだけ選ぶ
     all_xbrl_files = glob.glob("download_file/**/*.xbrl", recursive=True)
     
@@ -201,12 +241,26 @@ def main():
         print("XBRLファイルが見つかりません")
         return
     
-    # 企業ごとに1つのXBRLファイルを選択
+    # すべてのXBRLファイルを処理対象とする（重複チェックは後で行う）
     company_files = {}
     for file_path in all_xbrl_files:
         company_name = file_path.split('/')[1]
+        # 同じ企業の複数ファイルも含める
         if company_name not in company_files:
-            company_files[company_name] = file_path
+            company_files[company_name] = []
+        company_files[company_name].append(file_path)
+    
+    # ファイルをフラットに展開
+    all_files_to_process = {}
+    for company_name, file_list in company_files.items():
+        for i, file_path in enumerate(file_list):
+            # ユニークなキーを生成（企業名 + ファイル番号）
+            unique_key = f"{company_name}_{i}" if i > 0 else company_name
+            all_files_to_process[unique_key] = file_path
+    
+    if not company_files:
+        print("処理対象の新しい企業がありません")
+        return
     
     # 財務指標のキー定義
     key_groups = {
@@ -295,11 +349,19 @@ def main():
     ]
     
     results = []
+    processed_companies = set()  # 処理成功した企業を記録
     
-    # 各企業から財務データを取得
-    for company_name, file_path in company_files.items():
+    # 各ファイルから財務データを取得
+    for unique_key, file_path in all_files_to_process.items():
+        # 実際の企業名を取得（ユニークキーから企業名を抽出）
+        company_name = unique_key.split('_')[0] if '_' in unique_key else unique_key
         # EDINETコードと提出日を抽出
         edinet_code, filing_date = extract_security_code_and_filing_date(file_path)
+        
+        # 重複チェック（企業名 + 提出日の組み合わせ）
+        if (company_name, filing_date) in existing_combinations:
+            print(f"{company_name} ({filing_date}): 既存データのためスキップ")
+            continue
         
         # XBRLファイルから証券コードを取得
         security_code = get_security_code_from_xbrl(file_path, context_refs)
@@ -311,16 +373,47 @@ def main():
             # DynamoDB形式で整形
             dynamodb_item = format_for_dynamodb(company_name, financial_data, edinet_code, filing_date, security_code)
             results.append(dynamodb_item)
+            processed_companies.add(company_name)  # 処理成功した企業を記録
             
-            print(f"{company_name}: データ取得完了 (証券コード: {security_code or 'N/A'})")
+            print(f"{company_name} ({filing_date}): データ取得完了 (証券コード: {security_code or 'N/A'})")
         else:
-            print(f"{company_name}: データ取得失敗")
+            print(f"{company_name} ({filing_date}): データ取得失敗")
     
-    # 結果をJSONファイルに保存
+    # 既存データに新しいデータを追加してJSONファイルに保存
+    all_data = existing_data + results
     with open('financial_data.json', 'w', encoding='utf-8') as f:
-        json.dump(results, f, ensure_ascii=False, indent=2)
+        json.dump(all_data, f, ensure_ascii=False, indent=2)
     
-    print(f"\n{len(results)}社の財務データをfinancial_data.jsonに保存しました")
+    print(f"\n{len(results)}社の新しい財務データを追加しました（合計: {len(all_data)}社）")
+    
+    # 処理成功したファイルに対応するZIPファイルのみ削除（容量節約）
+    # 注意: 企業名だけでなく、実際に処理したファイルパスから対応するZIPを特定
+    processed_zip_paths = set()
+    for unique_key, file_path in all_files_to_process.items():
+        company_name = unique_key.split('_')[0] if '_' in unique_key else unique_key
+        if company_name in processed_companies:
+            # 処理成功した企業のZIPファイルパスを記録
+            zip_path = f"download_file/{company_name}.zip"
+            if os.path.exists(zip_path):
+                processed_zip_paths.add(zip_path)
+    
+    deleted_count = 0
+    for zip_path in processed_zip_paths:
+        try:
+            os.remove(zip_path)
+            deleted_count += 1
+            company_name = os.path.splitext(os.path.basename(zip_path))[0]
+            print(f"ZIPファイル削除: {company_name}")
+        except Exception as e:
+            print(f"ZIPファイル削除エラー: {zip_path} - {e}")
+    
+    if deleted_count > 0:
+        print(f"\n{deleted_count}個の処理済みZIPファイルを削除しました（容量節約）")
+    
+    # 残存ZIPファイル数を確認
+    remaining_zip_count = len(glob.glob("download_file/*.zip"))
+    if remaining_zip_count > 0:
+        print(f"{remaining_zip_count}個のZIPファイルを保持しました（処理失敗または未処理）")
 
 if __name__ == "__main__":
     main()
