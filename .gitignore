@@ -2,3 +2,4 @@
 .claude
 download_file/*
 !download_file/.gitkeep
+financial_data.json
