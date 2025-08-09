@@ -151,7 +151,7 @@ def get_company_financial_data(company_name, filing_year=None):
         return cors_response(500, {'error': 'Internal server error'})
 
 def search_companies(search_term):
-    """企業を部分一致で検索"""
+    """企業を部分一致で検索（重複排除済み）"""
     try:
         print(f"Searching companies with term: '{search_term}'")
         response = table.scan(
@@ -159,13 +159,36 @@ def search_companies(search_term):
             ProjectionExpression='company_name, security_code, filing_date'
         )
         
-        companies = []
+        # 企業名をキーとした辞書で重複を排除
+        companies_dict = {}
         for item in response['Items']:
-            companies.append({
-                'company_name': item['company_name'],
-                'security_code': item['security_code'],
-                'filing_date': item.get('filing_date', '')
-            })
+            company_name = item['company_name']
+            filing_date = item.get('filing_date', '')
+            
+            if company_name not in companies_dict:
+                companies_dict[company_name] = {
+                    'company_name': company_name,
+                    'security_code': item['security_code'],
+                    'filing_dates': [filing_date] if filing_date else [],
+                    'latest_filing_date': filing_date
+                }
+            else:
+                # 既存企業の場合、決算日リストに追加
+                if filing_date and filing_date not in companies_dict[company_name]['filing_dates']:
+                    companies_dict[company_name]['filing_dates'].append(filing_date)
+                    # 最新の決算日を更新
+                    if filing_date > companies_dict[company_name]['latest_filing_date']:
+                        companies_dict[company_name]['latest_filing_date'] = filing_date
+        
+        # 決算日をソートして整理
+        for company_name, company_data in companies_dict.items():
+            company_data['filing_dates'].sort(reverse=True)  # 新しい順
+            # 年度リストも追加
+            company_data['available_years'] = sorted(list(set([
+                date[:4] for date in company_data['filing_dates'] if date
+            ])), reverse=True)
+        
+        companies = list(companies_dict.values())
         
         # 会社名でソート
         companies.sort(key=lambda x: x['company_name'])
