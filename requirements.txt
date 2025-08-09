@@ -1,0 +1,4 @@
+requests
+python-dotenv
+edinet-xbrl
+lxml
