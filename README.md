@@ -161,14 +161,21 @@ aws lambda create-function-url-config \
 
 ### フロントエンドセットアップ
 
-#### 1. 開発サーバー起動
+#### 1. 環境変数設定
 
 ```bash
 cd financial-dashboard
+# .envファイルを作成してLambda Function URLを設定
+echo "REACT_APP_API_BASE_URL=https://your-actual-lambda-url.lambda-url.ap-northeast-1.on.aws" > .env
+```
+
+#### 2. 開発サーバー起動
+
+```bash
 npm start
 ```
 
-#### 2. ビルド・デプロイ
+#### 3. ビルド・デプロイ
 
 ```bash
 # 本番ビルド
