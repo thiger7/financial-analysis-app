@@ -53,15 +53,67 @@ def cleanup_non_xbrl_files(directory):
                 pass
 
 def extract_security_code_and_filing_date(file_path):
-    """ファイル名から証券コードと提出日を抽出"""
+    """ファイル名からEDINETコードと提出日を抽出"""
     filename = os.path.basename(file_path)
     # jpcrp030000-asr-001_E04192-000_2025-04-30_01_2025-07-31.xbrl のような形式
     match = re.search(r'_E(\d+)-\d+_(\d{4}-\d{2}-\d{2})', filename)
     if match:
-        security_code = match.group(1)
+        edinet_code = match.group(1)
         filing_date = match.group(2)
-        return security_code, filing_date
+        return edinet_code, filing_date
     return None, None
+
+def get_security_code_from_xbrl(file_path, context_refs):
+    """XBRLファイルから証券コードを取得"""
+    parser = EdinetXbrlParser()
+    try:
+        xbrl_object = parser.parse_file(file_path)
+        
+        # 証券コード関連のキー（jpdei_cor:SecurityCodeDEIを優先）
+        security_code_keys = [
+            "jpdei_cor:SecurityCodeDEI",
+            "dei:TradingSymbol",
+            "jpcrp_cor:SecuritiesCode",
+            "jppfs_cor:SecuritiesCode",
+            "jpcrp_cor:SecurityCode",
+            "jppfs_cor:SecurityCode"
+        ]
+        
+        # 特別なコンテキスト参照も追加
+        extended_context_refs = context_refs + ["FilingDateInstant"]
+        
+        for key in security_code_keys:
+            for context_ref in extended_context_refs:
+                try:
+                    data = xbrl_object.get_data_by_context_ref(key, context_ref)
+                    if data and data.get_value():
+                        code = str(data.get_value()).strip()
+                        # 5桁の証券コードを4桁に変換（末尾の0を削除）
+                        if len(code) == 5 and code.endswith('0'):
+                            code = code[:4]
+                        return code
+                except:
+                    continue
+        
+        # context_refなしでも試してみる
+        for key in security_code_keys:
+            try:
+                # すべてのコンテキストで検索
+                all_data = xbrl_object.get_data_list(key)
+                if all_data:
+                    for data in all_data:
+                        if data and data.get_value():
+                            code = str(data.get_value()).strip()
+                            # 5桁の証券コードを4桁に変換（末尾の0を削除）
+                            if len(code) == 5 and code.endswith('0'):
+                                code = code[:4]
+                            return code
+            except:
+                continue
+                
+        return None
+    except Exception as e:
+        return None
 
 
 def get_data_from_xbrl(file_path, key_groups, context_refs):
@@ -105,7 +157,7 @@ def get_data_from_xbrl(file_path, key_groups, context_refs):
     except Exception as e:
         return {"error": f"ファイル解析エラー: {e}"}
 
-def format_for_dynamodb(company_name, financial_data, security_code, filing_date):
+def format_for_dynamodb(company_name, financial_data, edinet_code, filing_date, security_code):
     """DynamoDB形式でデータを整形"""
     # 現在の日時を取得
     created_at = datetime.utcnow().isoformat() + "Z"
@@ -115,12 +167,16 @@ def format_for_dynamodb(company_name, financial_data, security_code, filing_date
         "created_at": {"S": created_at}
     }
     
-    # 証券コードと提出日を追加（取得できた場合のみ）
+    # EDINETコード、証券コード、提出日を追加（取得できた場合のみ）
     if security_code:
+        # 証券コード（jpdei_cor:SecurityCodeDEI）を格納
         dynamodb_item["security_code"] = {"S": security_code}
+    elif edinet_code:
+        # 証券コードが取得できない場合は後方互換性のためEDINETコードを格納
+        dynamodb_item["security_code"] = {"S": edinet_code}
+    
     if filing_date:
         dynamodb_item["filing_date"] = {"S": filing_date}
-    
     
     # 財務データを追加
     for key, value in financial_data.items():
@@ -242,18 +298,21 @@ def main():
     
     # 各企業から財務データを取得
     for company_name, file_path in company_files.items():
-        # 証券コードと提出日を抽出
-        security_code, filing_date = extract_security_code_and_filing_date(file_path)
+        # EDINETコードと提出日を抽出
+        edinet_code, filing_date = extract_security_code_and_filing_date(file_path)
+        
+        # XBRLファイルから証券コードを取得
+        security_code = get_security_code_from_xbrl(file_path, context_refs)
         
         # 財務データを取得
         financial_data = get_data_from_xbrl(file_path, key_groups, context_refs)
         
         if "error" not in financial_data and financial_data:
             # DynamoDB形式で整形
-            dynamodb_item = format_for_dynamodb(company_name, financial_data, security_code, filing_date)
+            dynamodb_item = format_for_dynamodb(company_name, financial_data, edinet_code, filing_date, security_code)
             results.append(dynamodb_item)
             
-            print(f"{company_name}: データ取得完了")
+            print(f"{company_name}: データ取得完了 (証券コード: {security_code or 'N/A'})")
         else:
             print(f"{company_name}: データ取得失敗")
     
