@@ -1,4 +1,5 @@
 .env
+financial-dashboard/.env
 .claude
 download_file/*
 !download_file/.gitkeep
