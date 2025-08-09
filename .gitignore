@@ -1,3 +1,4 @@
 .env
+.claude
 download_file/*
 !download_file/.gitkeep
