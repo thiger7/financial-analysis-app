@@ -94,7 +94,14 @@ const CompanySelector: React.FC<CompanySelectorProps> = ({
                   <h3 className="company-name">{company.company_name}</h3>
                   <span className="security-code">証券コード: {company.security_code}</span>
                 </div>
-                <p className="filing-date">決算日: {company.filing_date}</p>
+                {company.filing_dates.length > 1 ? (
+                  <div className="filing-dates">
+                    <p>決算年度: {company.available_years.join(', ')}年</p>
+                    <p className="latest-filing">最新決算日: {company.latest_filing_date}</p>
+                  </div>
+                ) : (
+                  <p className="filing-date">決算日: {company.latest_filing_date}</p>
+                )}
                 
                 <div className="company-actions">
                   <button

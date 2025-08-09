@@ -12,12 +12,27 @@ const CompanyDetail: React.FC = () => {
   const [analysis, setAnalysis] = useState<any>(null);
   const [analysisLoading, setAnalysisLoading] = useState<boolean>(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
+  const [selectedYear, setSelectedYear] = useState<string>('');
 
-  const { data: companyData, error, isLoading } = useSWR<FinancialData>(
-    companyName ? ['company', companyName] : null,
+  // 最初に年度情報を取得
+  const { data: initialData } = useSWR<FinancialData>(
+    companyName ? ['company-initial', companyName] : null,
     async () => {
       if (!companyName) throw new Error('企業名が指定されていません');
       return await apiService.getCompanyData(decodeURIComponent(companyName));
+    }
+  );
+
+  // 利用可能な年度から選択年度を決定
+  const availableYears = initialData?.available_years || [];
+  const currentSelectedYear = selectedYear || (availableYears.length > 0 ? availableYears[0] : '');
+
+  // 選択年度のデータを取得
+  const { data: companyData, error, isLoading } = useSWR<FinancialData>(
+    companyName && currentSelectedYear ? ['company', companyName, currentSelectedYear] : null,
+    async () => {
+      if (!companyName) throw new Error('企業名が指定されていません');
+      return await apiService.getCompanyData(decodeURIComponent(companyName), currentSelectedYear);
     }
   );
 
@@ -152,10 +167,31 @@ const CompanyDetail: React.FC = () => {
         </button>
         
         <div style={{ fontSize: '1.1rem', color: '#2d3748', fontWeight: '500' }}>
-          企業詳細ページ
+          {companyData.company_name}
         </div>
         
-        <div></div> {/* スペーサー */}
+        {/* 年度選択 */}
+        {availableYears.length > 1 && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <span style={{ fontSize: '0.9rem', color: '#666' }}>決算年度:</span>
+            <select
+              value={currentSelectedYear}
+              onChange={(e) => setSelectedYear(e.target.value)}
+              style={{
+                padding: '0.5rem',
+                borderRadius: '6px',
+                border: '1px solid #d1d5db',
+                fontSize: '0.9rem',
+                backgroundColor: 'white',
+                cursor: 'pointer'
+              }}
+            >
+              {availableYears.map(year => (
+                <option key={year} value={year}>{year}年度</option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
       {/* 財務チャートコンポーネント */}

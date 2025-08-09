@@ -85,10 +85,13 @@ export const apiService = {
   },
 
   // 個別企業データ取得
-  async getCompanyData(companyName: string): Promise<FinancialData> {
+  async getCompanyData(companyName: string, year?: string): Promise<FinancialData> {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
-      const url = API_BASE_URL + API_ENDPOINTS.company(companyName);
+      let url = API_BASE_URL + API_ENDPOINTS.company(companyName);
+      if (year) {
+        url += `?year=${year}`;
+      }
       
       xhr.open('GET', url, true);
       // シンプルなGETリクエスト（ヘッダーなし）でプリフライトリクエストを完全に回避

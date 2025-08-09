@@ -3,7 +3,9 @@
 export interface Company {
   company_name: string;
   security_code: string;
-  filing_date: string;
+  filing_dates: string[];
+  latest_filing_date: string;
+  available_years: string[];
 }
 
 export interface CompanyType {
@@ -18,6 +20,7 @@ export interface FinancialData {
   security_code: string;
   filing_date: string;
   created_at: string;
+  available_years: string[];
   revenue: number;
   gross_profit: number;
   operating_profit: number;

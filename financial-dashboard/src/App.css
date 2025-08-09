@@ -249,6 +249,22 @@ body {
   text-align: left;
 }
 
+.filing-dates {
+  margin-bottom: 1rem;
+}
+
+.filing-dates p {
+  color: #718096;
+  font-size: 0.9rem;
+  margin-bottom: 0.25rem;
+  text-align: left;
+}
+
+.latest-filing {
+  font-weight: 500;
+  color: #4a5568;
+}
+
 .company-actions {
   display: flex;
   gap: 0.5rem;
