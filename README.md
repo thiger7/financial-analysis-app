@@ -45,11 +45,12 @@ AWS Lambda、DynamoDB、React、Gemini AIを組み合わせた現代的なフル
 │   ├── Lambda Function URL (RESTful API)
 │   ├── Gemini AI統合
 │   └── DynamoDB データストレージ
-└── フロントエンド (React SPA)
+└── フロントエンド (React SPA - S3静的ホスティング)
     ├── 企業検索・選択
     ├── 財務チャート可視化
     └── AI分析表示
 ```
+
 
 ## 必要な環境
 
@@ -181,7 +182,22 @@ npm start
 # 本番ビルド
 npm run build
 
-# S3デプロイ (例)
+# S3静的ホスティングセットアップ
+aws s3api create-bucket --bucket your-bucket-name --region ap-northeast-1 --create-bucket-configuration LocationConstraint=ap-northeast-1
+aws s3api put-public-access-block --bucket your-bucket-name --public-access-block-configuration "BlockPublicAcls=false,IgnorePublicAcls=false,BlockPublicPolicy=false,RestrictPublicBuckets=false"
+aws s3api put-bucket-website --bucket your-bucket-name --website-configuration '{"IndexDocument":{"Suffix":"index.html"},"ErrorDocument":{"Key":"error.html"}}'
+aws s3api put-bucket-policy --bucket your-bucket-name --policy '{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow", 
+    "Principal": "*",
+    "Action": "s3:GetObject",
+    "Resource": "arn:aws:s3:::your-bucket-name/*"
+  }]
+}'
+
+# ビルドファイルデプロイ（SPA対応）
+cp build/index.html build/error.html
 aws s3 sync build/ s3://your-bucket-name --delete
 ```
 
