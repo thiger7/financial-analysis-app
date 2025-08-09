@@ -3,3 +3,7 @@
 download_file/*
 !download_file/.gitkeep
 financial_data.json
+
+# Lambda deployment files
+*.zip
+lambda_layer/
