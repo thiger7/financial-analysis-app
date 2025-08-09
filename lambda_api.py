@@ -31,19 +31,42 @@ def cors_response(status_code, body):
     }
 
 def get_all_companies():
-    """全企業リストを取得"""
+    """全企業リストを取得（重複排除済み）"""
     try:
         response = table.scan(
             ProjectionExpression='company_name, security_code, filing_date'
         )
         
-        companies = []
+        # 企業名をキーとした辞書で重複を排除
+        companies_dict = {}
         for item in response['Items']:
-            companies.append({
-                'company_name': item['company_name'],
-                'security_code': item['security_code'],
-                'filing_date': item.get('filing_date', '')
-            })
+            company_name = item['company_name']
+            filing_date = item.get('filing_date', '')
+            
+            if company_name not in companies_dict:
+                companies_dict[company_name] = {
+                    'company_name': company_name,
+                    'security_code': item['security_code'],
+                    'filing_dates': [filing_date] if filing_date else [],
+                    'latest_filing_date': filing_date
+                }
+            else:
+                # 既存企業の場合、決算日リストに追加
+                if filing_date and filing_date not in companies_dict[company_name]['filing_dates']:
+                    companies_dict[company_name]['filing_dates'].append(filing_date)
+                    # 最新の決算日を更新
+                    if filing_date > companies_dict[company_name]['latest_filing_date']:
+                        companies_dict[company_name]['latest_filing_date'] = filing_date
+        
+        # 決算日をソートして整理
+        for company_name, company_data in companies_dict.items():
+            company_data['filing_dates'].sort(reverse=True)  # 新しい順
+            # 年度リストも追加
+            company_data['available_years'] = sorted(list(set([
+                date[:4] for date in company_data['filing_dates'] if date
+            ])), reverse=True)
+        
+        companies = list(companies_dict.values())
         
         # 会社名でソート
         companies.sort(key=lambda x: x['company_name'])
@@ -57,10 +80,10 @@ def get_all_companies():
         print(f"Error getting companies: {str(e)}")
         return cors_response(500, {'error': 'Internal server error'})
 
-def get_company_financial_data(company_name):
-    """特定企業の財務データを取得"""
+def get_company_financial_data(company_name, filing_year=None):
+    """特定企業の財務データを取得（年度指定可能）"""
     try:
-        print(f"Searching for company: '{company_name}'")
+        print(f"Searching for company: '{company_name}', year: {filing_year}")
         response = table.scan(
             FilterExpression=Attr('company_name').eq(company_name)
         )
@@ -69,7 +92,25 @@ def get_company_financial_data(company_name):
         if not response['Items']:
             return cors_response(404, {'error': 'Company not found'})
         
-        company_data = response['Items'][0]
+        # 年度フィルタリング
+        filtered_data = response['Items']
+        if filing_year:
+            filtered_data = [
+                item for item in response['Items'] 
+                if item.get('filing_date', '').startswith(filing_year)
+            ]
+        
+        if not filtered_data:
+            return cors_response(404, {'error': f'Data not found for {filing_year}' if filing_year else 'No data found'})
+        
+        # 複数年度データがある場合は最新を選択、指定年度がある場合はその年度データを返す
+        company_data = sorted(filtered_data, key=lambda x: x.get('filing_date', ''), reverse=True)[0]
+        
+        # 利用可能な年度を計算
+        available_years = sorted(list(set([
+            item.get('filing_date', '')[:4] for item in response['Items'] 
+            if item.get('filing_date')
+        ])), reverse=True)
         
         # 必要な財務データを整理
         financial_data = {
@@ -77,6 +118,7 @@ def get_company_financial_data(company_name):
             'security_code': company_data.get('security_code'),
             'filing_date': company_data.get('filing_date'),
             'created_at': company_data.get('created_at'),
+            'available_years': available_years,
             'revenue': float(company_data.get('revenue', 0)),
             'gross_profit': float(company_data.get('gross_profit', 0)),
             'operating_profit': float(company_data.get('operating_profit', 0)),
@@ -357,6 +399,7 @@ def lambda_handler(event, context):
             elif path.startswith('/company/'):
                 # /company/{company_name} から会社名を抽出
                 company_name = path.split('/company/')[-1]
+                filing_year = query_params.get('year')
                 if company_name:
                     # URLデコード（日本語企業名対応）
                     import urllib.parse
@@ -364,8 +407,8 @@ def lambda_handler(event, context):
                         # 複数回のデコードに対応
                         company_name = urllib.parse.unquote(company_name)
                         company_name = urllib.parse.unquote(company_name)  # 二重エンコード対応
-                        print(f"Decoded company name: '{company_name}'")
-                        return get_company_financial_data(company_name)
+                        print(f"Decoded company name: '{company_name}', year: {filing_year}")
+                        return get_company_financial_data(company_name, filing_year)
                     except Exception as e:
                         print(f"URL decode error: {str(e)}")
                         return cors_response(400, {'error': f'Invalid company name encoding: {str(e)}'})
