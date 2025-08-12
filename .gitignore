@@ -6,6 +6,7 @@ succeeded/*
 !download_file/.gitkeep
 financial_data.json
 financial_data_copy.json
+financial_data_bak.json
 
 # Lambda deployment files
 *.zip
