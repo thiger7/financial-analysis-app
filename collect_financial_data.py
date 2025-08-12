@@ -285,13 +285,17 @@ def main():
     existing_combinations = set()
     try:
         with open('financial_data.json', 'r', encoding='utf-8') as f:
-            existing_data = json.load(f)
-            for item in existing_data:
-                company_name = item["company_name"]["S"]
-                filing_date = item.get("filing_date", {}).get("S", "")
-                existing_combinations.add((company_name, filing_date))
-    except FileNotFoundError:
-        print("既存のfinancial_data.jsonが見つかりません。新規作成します。")
+            content = f.read().strip()
+            if content:  # ファイルが空でない場合のみパース
+                existing_data = json.loads(content)
+                for item in existing_data:
+                    company_name = item["company_name"]["S"]
+                    filing_date = item.get("filing_date", {}).get("S", "")
+                    existing_combinations.add((company_name, filing_date))
+            else:
+                print("financial_data.jsonが空です。新規作成します。")
+    except (FileNotFoundError, json.JSONDecodeError) as e:
+        print(f"financial_data.json読み込みエラー: {e}。新規作成します。")
     
     # succeededフォルダ内は除外してXBRLファイルを検索
     all_xbrl_files = [
@@ -437,8 +441,6 @@ def main():
             results.append(dynamodb_item)
             processed_companies.add(company_name)  # 処理成功した企業を記録
             
-            # 処理済みファイルをsucceededフォルダに移動
-            move_file_to_succeeded(file_path)
             
             print(f"{company_name} ({filing_date}): データ取得完了 (証券コード: {security_code or 'N/A'})")
         else:
@@ -451,46 +453,6 @@ def main():
     
     print(f"\n{len(results)}社の新しい財務データを追加しました（合計: {len(all_data)}社）")
     
-    # 処理成功した企業とjpcrp030000ファイルが既存の企業のZIPファイルを削除
-    zip_files_to_delete = set()
-    
-    # 処理成功した企業のZIPファイル
-    for unique_key, file_path in all_files_to_process.items():
-        company_name = unique_key.split('_')[0] if '_' in unique_key else unique_key
-        if company_name in processed_companies:
-            zip_path = f"download_file/{company_name}.zip"
-            if os.path.exists(zip_path):
-                zip_files_to_delete.add(zip_path)
-    
-    # jpcrp030000ファイルが既存の企業のZIPファイルも削除
-    all_zip_files = glob.glob("download_file/*.zip")
-    for zip_path in all_zip_files:
-        company_name = os.path.splitext(os.path.basename(zip_path))[0]
-        company_dir = f"download_file/{company_name}"
-        
-        # 企業ディレクトリが存在し、jpcrp030000ファイルが含まれている場合
-        if os.path.exists(company_dir):
-            jpcrp_files = glob.glob(f"{company_dir}/jpcrp030000*.xbrl")
-            if jpcrp_files:
-                zip_files_to_delete.add(zip_path)
-    
-    deleted_count = 0
-    for zip_path in zip_files_to_delete:
-        try:
-            os.remove(zip_path)
-            deleted_count += 1
-            company_name = os.path.splitext(os.path.basename(zip_path))[0]
-            print(f"ZIPファイル削除: {company_name}")
-        except Exception as e:
-            print(f"ZIPファイル削除エラー: {zip_path} - {e}")
-    
-    if deleted_count > 0:
-        print(f"\n{deleted_count}個の処理済みZIPファイルを削除しました（容量節約）")
-    
-    # 残存ZIPファイル数を確認
-    remaining_zip_count = len(glob.glob("download_file/*.zip"))
-    if remaining_zip_count > 0:
-        print(f"{remaining_zip_count}個のZIPファイルを保持しました（処理失敗または未処理）")
 
 if __name__ == "__main__":
     main()
