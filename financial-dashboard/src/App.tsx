@@ -10,41 +10,38 @@ import './App.css';
 // メインページコンポーネント
 const MainPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState<string>('');
-  const [debouncedSearchQuery, setDebouncedSearchQuery] = useState<string>('');
-
-  // デバウンス機能：入力が止まってから500ms後に検索クエリを更新
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setDebouncedSearchQuery(searchQuery);
-    }, 500);
-
-    return () => clearTimeout(timer);
-  }, [searchQuery]);
-
-  // 検索時のみ企業データを取得（初期表示では取得しない）
-  const { data: companies = [], error: companiesError, isLoading: companiesLoading } = useSWR<Company[]>(
-    debouncedSearchQuery ? ['search', debouncedSearchQuery] : null,
-    async () => {
-      if (!debouncedSearchQuery) return [];
-      console.log('SWR fetching search:', debouncedSearchQuery);
-      try {
-        const result = await apiService.searchCompanies(debouncedSearchQuery);
-        console.log('SWR result:', result);
-        return result;
-      } catch (error) {
-        console.error('SWR error:', error);
-        throw error;
-      }
-    }
-  );
+  const [companies, setCompanies] = useState<Company[]>([]);
+  const [companiesLoading, setCompaniesLoading] = useState(false);
+  const [companiesError, setCompaniesError] = useState<Error | null>(null);
 
   const handleCompanySelect = (companyName: string) => {
     // 詳細ページに遷移
     window.location.href = `/detail/${encodeURIComponent(companyName)}`;
   };
 
-  const handleCompanySearch = (query: string) => {
+  const handleCompanySearch = async (query: string) => {
+    if (!query.trim()) {
+      setCompanies([]);
+      setSearchQuery('');
+      return;
+    }
+
     setSearchQuery(query);
+    setCompaniesLoading(true);
+    setCompaniesError(null);
+
+    try {
+      console.log('Manual search:', query);
+      const result = await apiService.searchCompanies(query);
+      console.log('Manual search result:', result);
+      setCompanies(result);
+    } catch (error) {
+      console.error('Manual search error:', error);
+      setCompaniesError(error as Error);
+      setCompanies([]);
+    } finally {
+      setCompaniesLoading(false);
+    }
   };
 
 
@@ -55,7 +52,6 @@ const MainPage: React.FC = () => {
   // デバッグ情報
   console.log('App state:', {
     searchQuery,
-    debouncedSearchQuery,
     companiesCount: companies.length,
     companiesError,
     loading

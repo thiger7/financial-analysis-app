@@ -51,17 +51,21 @@ const FinancialCharts: React.FC<FinancialChartsProps> = ({ companyData }) => {
           <h3>バランスシート（貸借対照表）</h3>
           <p className="chart-description">資産 = 負債 + 純資産 のバランスを可視化</p>
           <ResponsiveContainer width="100%" height={400}>
-            <BarChart data={[
-              {
-                category: '資産',
-                assets: companyData.assets / 1000000000
-              },
-              {
-                category: '負債・純資産',
-                liabilities: companyData.liabilities / 1000000000,
-                net_assets: companyData.net_assets / 1000000000
-              }
-            ]}>
+            <BarChart 
+              data={[
+                {
+                  category: '資産',
+                  assets: companyData.assets / 1000000000
+                },
+                {
+                  category: '負債・純資産',
+                  liabilities: companyData.liabilities / 1000000000,
+                  net_assets: companyData.net_assets / 1000000000
+                }
+              ]}
+              margin={{ top: 20, right: 30, left: 20, bottom: 5 }}
+              barCategoryGap={0}
+            >
               <CartesianGrid strokeDasharray="3 3" />
               <XAxis dataKey="category" hide />
               <YAxis />
@@ -126,6 +130,7 @@ const FinancialCharts: React.FC<FinancialChartsProps> = ({ companyData }) => {
                 revenue: companyData.revenue / 1000000000
               }]}
               margin={{ top: 20, right: 30, left: 20, bottom: 5 }}
+              barCategoryGap={0}
             >
               <XAxis dataKey="category" />
               <YAxis />
@@ -195,6 +200,7 @@ const FinancialCharts: React.FC<FinancialChartsProps> = ({ companyData }) => {
                     financing_cf: companyData.financing_cf / 1000000000
                   }]}
                   margin={{ top: 20, right: 30, left: 20, bottom: 5 }}
+                  barCategoryGap={0}
                 >
                   <XAxis dataKey="category" />
                   <YAxis />

@@ -16,10 +16,20 @@ const CompanySelector: React.FC<CompanySelectorProps> = ({
   loading,
   searchQuery
 }) => {
+  const [inputValue, setInputValue] = useState(searchQuery);
 
-  const handleSearch = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const query = e.target.value;
-    onCompanySearch(query);
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setInputValue(e.target.value);
+  };
+
+  const handleSearchClick = () => {
+    onCompanySearch(inputValue);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      handleSearchClick();
+    }
   };
 
   return (
@@ -34,12 +44,19 @@ const CompanySelector: React.FC<CompanySelectorProps> = ({
         <div className="search-input">
           <input
             type="text"
-            placeholder="企業名で検索（例：アスクル、株式会社）"
-            value={searchQuery}
-            onChange={handleSearch}
+            placeholder="企業名または証券コードで検索（例：アスクル、7678、株式会社）"
+            value={inputValue}
+            onChange={handleInputChange}
+            onKeyDown={handleKeyDown}
             disabled={loading}
           />
-          {loading && <span className="loading-indicator">検索中...</span>}
+          <button 
+            onClick={handleSearchClick}
+            disabled={loading || !inputValue.trim()}
+            className="search-button"
+          >
+            {loading ? '検索中...' : '検索'}
+          </button>
         </div>
         {companies.length > 0 && (
           <p className="results-count">{companies.length}社が見つかりました</p>

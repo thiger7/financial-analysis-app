@@ -163,7 +163,7 @@ const CompanyDetail: React.FC = () => {
             gap: '0.5rem'
           }}
         >
-          ← 企業一覧に戻る
+          ← 企業検索画面に戻る
         </button>
         
         <div style={{ fontSize: '1.1rem', color: '#2d3748', fontWeight: '500' }}>
