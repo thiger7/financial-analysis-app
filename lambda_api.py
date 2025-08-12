@@ -36,9 +36,32 @@ def get_company_financial_data(company_name, filing_year=None):
     """特定企業の財務データを取得（年度指定可能）"""
     try:
         print(f"Searching for company: '{company_name}', year: {filing_year}")
-        response = table.scan(
-            FilterExpression=Attr('company_name').eq(company_name)
-        )
+        
+        # ページネーション対応の企業名完全一致検索
+        all_items = []
+        last_evaluated_key = None
+        
+        while True:
+            if last_evaluated_key:
+                response = table.scan(
+                    FilterExpression=Attr('company_name').eq(company_name),
+                    ExclusiveStartKey=last_evaluated_key
+                )
+            else:
+                response = table.scan(
+                    FilterExpression=Attr('company_name').eq(company_name)
+                )
+            
+            all_items.extend(response['Items'])
+            
+            # 次のページがない場合は終了
+            if 'LastEvaluatedKey' not in response:
+                break
+                
+            last_evaluated_key = response['LastEvaluatedKey']
+        
+        # 結果を統一形式に変換
+        response = {'Items': all_items}
         print(f"Scan result: {len(response.get('Items', []))} items found")
         
         if not response['Items']:
@@ -106,10 +129,48 @@ def search_companies(search_term):
     """企業を部分一致で検索（重複排除済み）"""
     try:
         print(f"Searching companies with term: '{search_term}'")
-        response = table.scan(
-            FilterExpression=Attr('company_name').contains(search_term),
-            ProjectionExpression='company_name, security_code, filing_date'
-        )
+        # 証券コードが数字のみの場合はQueryを使用（高速）
+        if search_term.isdigit():
+            # パーティションキーでQuery（最高速）
+            response = table.query(
+                KeyConditionExpression=Key('security_code').eq(search_term),
+                ProjectionExpression='company_name, security_code, filing_date'
+            )
+            
+            # Queryで見つからない場合はScanで企業名検索
+            if not response['Items']:
+                response = table.scan(
+                    FilterExpression=Attr('company_name').contains(search_term),
+                    ProjectionExpression='company_name, security_code, filing_date'
+                )
+        else:
+            # 企業名検索はScanを使用（ページネーション対応）
+            all_items = []
+            last_evaluated_key = None
+            
+            while True:
+                if last_evaluated_key:
+                    response = table.scan(
+                        FilterExpression=Attr('company_name').contains(search_term),
+                        ProjectionExpression='company_name, security_code, filing_date',
+                        ExclusiveStartKey=last_evaluated_key
+                    )
+                else:
+                    response = table.scan(
+                        FilterExpression=Attr('company_name').contains(search_term),
+                        ProjectionExpression='company_name, security_code, filing_date'
+                    )
+                
+                all_items.extend(response['Items'])
+                
+                # 次のページがない場合は終了
+                if 'LastEvaluatedKey' not in response:
+                    break
+                
+                last_evaluated_key = response['LastEvaluatedKey']
+            
+            # 結果を統一形式に変換
+            response = {'Items': all_items}
         
         # 企業名をキーとした辞書で重複を排除
         companies_dict = {}
@@ -202,15 +263,33 @@ def get_company_analysis(company_name):
     try:
         print(f"Getting AI analysis for company: '{company_name}'")
         
-        # 企業の財務データを取得
-        response = table.scan(
-            FilterExpression=Attr('company_name').eq(company_name)
-        )
+        # ページネーション対応の企業名完全一致検索
+        all_items = []
+        last_evaluated_key = None
         
-        if not response['Items']:
+        while True:
+            if last_evaluated_key:
+                response = table.scan(
+                    FilterExpression=Attr('company_name').eq(company_name),
+                    ExclusiveStartKey=last_evaluated_key
+                )
+            else:
+                response = table.scan(
+                    FilterExpression=Attr('company_name').eq(company_name)
+                )
+            
+            all_items.extend(response['Items'])
+            
+            # 次のページがない場合は終了
+            if 'LastEvaluatedKey' not in response:
+                break
+                
+            last_evaluated_key = response['LastEvaluatedKey']
+        
+        if not all_items:
             return cors_response(404, {'error': 'Company not found'})
         
-        company_data = response['Items'][0]
+        company_data = all_items[0]
         
         # 財務データを整理
         financial_summary = {
