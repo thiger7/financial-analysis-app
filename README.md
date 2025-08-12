@@ -205,10 +205,8 @@ aws s3 sync build/ s3://your-bucket-name --delete
 
 Lambda Function URLで以下のエンドポイントを提供:
 
-- `GET /companies` - 全企業一覧取得
 - `GET /company/{company_name}` - 個別企業データ取得
 - `GET /search?q={query}` - 企業検索
-- `GET /compare?ids={company1,company2}` - 企業比較
 - `GET /analysis/{company_name}` - Gemini 2.5-flash AI企業分析
 
 ## ファイル構成
@@ -229,11 +227,9 @@ financial_analysis/
 │       ├── src/
 │       │   ├── components/       # Reactコンポーネント
 │       │   │   ├── CompanySelector.tsx
-│       │   │   ├── FinancialCharts.tsx
-│       │   │   └── CompanyComparison.tsx
+│       │   │   └── FinancialCharts.tsx
 │       │   ├── pages/           # ページコンポーネント
-│       │   │   ├── CompanyDetail.tsx
-│       │   │   └── CompanyComparison.tsx
+│       │   │   └── CompanyDetail.tsx
 │       │   ├── services/        # APIサービス
 │       │   │   └── api.ts
 │       │   ├── types.ts         # TypeScript型定義
