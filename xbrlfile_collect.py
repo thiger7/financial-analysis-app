@@ -57,6 +57,12 @@ def download_xbrl_in_zip(securities_report_DocAndFilename_list, number_of_lists,
         url =f"https://disclosure.edinet-fsa.go.jp/api/v2/documents/{doc_id}"
         params = {"type": 1,  "Subscription-Key": os.getenv("EDINET_API_KEY")}
         filename = os.path.join(save_dir, f"{name}.zip")
+        
+        # 既にダウンロード済みの場合はスキップ
+        if os.path.exists(filename):
+            print(f"Already exists, skipping: {filename}")
+            continue
+            
         res = requests.get(url, params=params, stream=True)
         
         if res.status_code == 200:
