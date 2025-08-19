@@ -6,6 +6,7 @@ import * as apigatewayv2 from 'aws-cdk-lib/aws-apigatewayv2';
 import * as integrations from 'aws-cdk-lib/aws-apigatewayv2-integrations';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
 import * as s3 from 'aws-cdk-lib/aws-s3';
+import * as s3Notifications from 'aws-cdk-lib/aws-s3-notifications';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as events from 'aws-cdk-lib/aws-events';
@@ -56,14 +57,15 @@ export class FinancialApiStack extends cdk.Stack {
       }
     });
 
-    // DynamoDB読み取り権限をLambda関数に付与
+    // DynamoDB読み取り・書き込み権限をLambda関数に付与
     const dynamoDbPolicy = new iam.PolicyStatement({
       effect: iam.Effect.ALLOW,
       actions: [
         'dynamodb:Scan',
         'dynamodb:GetItem',
         'dynamodb:Query',
-        'dynamodb:UpdateItem'
+        'dynamodb:UpdateItem',
+        'dynamodb:PutItem'
       ],
       resources: [
         'arn:aws:dynamodb:*:*:table/company-earnings'
@@ -176,6 +178,36 @@ export class FinancialApiStack extends cdk.Stack {
       }
     });
 
+    // ZIP解凍処理用のSQSキュー
+    const zipExtractionDLQ = new sqs.Queue(this, 'ZipExtractionDLQ', {
+      queueName: 'financial-zip-extraction-dlq',
+      retentionPeriod: cdk.Duration.days(14),
+    });
+
+    const zipExtractionQueue = new sqs.Queue(this, 'ZipExtractionQueue', {
+      queueName: 'financial-zip-extraction-queue',
+      visibilityTimeout: cdk.Duration.seconds(360), // Lambda timeout (5分) + バッファ (1分)
+      deadLetterQueue: {
+        queue: zipExtractionDLQ,
+        maxReceiveCount: 3
+      }
+    });
+
+    // XBRL解析処理用のSQSキュー
+    const xbrlParserDLQ = new sqs.Queue(this, 'XbrlParserDLQ', {
+      queueName: 'financial-xbrl-parser-dlq',
+      retentionPeriod: cdk.Duration.days(14),
+    });
+
+    const xbrlParserQueue = new sqs.Queue(this, 'XbrlParserQueue', {
+      queueName: 'financial-xbrl-parser-queue',
+      visibilityTimeout: cdk.Duration.seconds(180), // XBRL解析用に3分
+      deadLetterQueue: {
+        queue: xbrlParserDLQ,
+        maxReceiveCount: 3
+      }
+    });
+
     // データ収集Lambda関数
     const dataCollectionFunction = new lambda.Function(this, 'DataCollectionFunction', {
       runtime: lambda.Runtime.PYTHON_3_13,
@@ -224,6 +256,68 @@ export class FinancialApiStack extends cdk.Stack {
     });
     
     dataCollectionFunction.addToRolePolicy(edinetSsmPolicy);
+
+    // ZIP解凍Lambda関数
+    const zipExtractionFunction = new lambda.Function(this, 'ZipExtractionFunction', {
+      runtime: lambda.Runtime.PYTHON_3_13,
+      handler: 'handler.lambda_handler',
+      code: lambda.Code.fromAsset('../src/zip-extractor'),
+      functionName: 'zip_extraction_function',
+      timeout: cdk.Duration.minutes(5), // ZIP解凍用に5分
+      environment: {
+        S3_BUCKET: 'financial-dashboard-host'
+      }
+    });
+
+    // ZIP解凍Lambda関数にS3とSQS権限を付与
+    zipExtractionFunction.addToRolePolicy(s3Policy);
+    zipExtractionQueue.grantSendMessages(zipExtractionFunction);
+    zipExtractionQueue.grantConsumeMessages(zipExtractionFunction);
+
+    // SQSをZIP解凍Lambda関数のトリガーとして設定
+    zipExtractionFunction.addEventSource(new lambdaEventSources.SqsEventSource(zipExtractionQueue, {
+      batchSize: 1,
+      maxBatchingWindow: cdk.Duration.seconds(0)
+    }));
+
+    // XBRL解析Lambda関数
+    const xbrlParserFunction = new lambda.Function(this, 'XbrlParserFunction', {
+      runtime: lambda.Runtime.PYTHON_3_13,
+      handler: 'handler.lambda_handler',
+      code: lambda.Code.fromAsset('../src/xbrl-parser'),
+      functionName: 'xbrl_parser_function',
+      timeout: cdk.Duration.minutes(2), // XBRL解析用に2分
+      environment: {
+        DYNAMODB_TABLE: 'company-earnings',
+        S3_BUCKET: 'financial-dashboard-host'
+      }
+    });
+
+    // XBRL解析Lambda関数にS3、DynamoDB、SQS権限を付与
+    xbrlParserFunction.addToRolePolicy(s3Policy);
+    xbrlParserFunction.addToRolePolicy(dynamoDbPolicy);
+    xbrlParserQueue.grantSendMessages(xbrlParserFunction);
+    xbrlParserQueue.grantConsumeMessages(xbrlParserFunction);
+
+    // SQSをXBRL解析Lambda関数のトリガーとして設定
+    xbrlParserFunction.addEventSource(new lambdaEventSources.SqsEventSource(xbrlParserQueue, {
+      batchSize: 1,
+      maxBatchingWindow: cdk.Duration.seconds(0)
+    }));
+
+    // S3イベント通知設定（ZIPファイル作成時にSQSに通知）
+    websiteBucket.addEventNotification(
+      s3.EventType.OBJECT_CREATED,
+      new s3Notifications.SqsDestination(zipExtractionQueue),
+      { prefix: 'raw-zip/', suffix: '.zip' }
+    );
+
+    // S3イベント通知設定（XBRLファイル作成時にSQSに通知）
+    websiteBucket.addEventNotification(
+      s3.EventType.OBJECT_CREATED,
+      new s3Notifications.SqsDestination(xbrlParserQueue),
+      { prefix: 'xbrl-files/', suffix: '.xbrl' }
+    );
 
     // EventBridge月次スケジュール（毎月1日午前2時）
     const monthlyRule = new events.Rule(this, 'MonthlyDataCollection', {

@@ -1,0 +1,2 @@
+# XBRL解析にはPython標準ライブラリのみ使用
+# xml.etree.ElementTree, re, decimal, urllib.parse
