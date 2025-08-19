@@ -11,3 +11,16 @@ financial_data_bak.json
 # Lambda deployment files
 *.zip
 lambda_layer/
+
+# Python packages installed in Lambda source directories
+src/data-collection/bin/
+src/data-collection/certifi/
+src/data-collection/certifi-*/
+src/data-collection/charset_normalizer/
+src/data-collection/charset_normalizer-*/
+src/data-collection/idna/
+src/data-collection/idna-*/
+src/data-collection/requests/
+src/data-collection/requests-*/
+src/data-collection/urllib3/
+src/data-collection/urllib3-*/

@@ -1,5 +1,6 @@
 import * as cdk from 'aws-cdk-lib';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
+import * as lambdaEventSources from 'aws-cdk-lib/aws-lambda-event-sources';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as apigatewayv2 from 'aws-cdk-lib/aws-apigatewayv2';
 import * as integrations from 'aws-cdk-lib/aws-apigatewayv2-integrations';
@@ -7,6 +8,9 @@ import * as ssm from 'aws-cdk-lib/aws-ssm';
 import * as s3 from 'aws-cdk-lib/aws-s3';
 import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
 import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
+import * as events from 'aws-cdk-lib/aws-events';
+import * as targets from 'aws-cdk-lib/aws-events-targets';
+import * as sqs from 'aws-cdk-lib/aws-sqs';
 import { Construct } from 'constructs';
 
 export class FinancialApiStack extends cdk.Stack {
@@ -157,6 +161,97 @@ export class FinancialApiStack extends cdk.Stack {
       ],
     });
 
+    // SQSキュー（デッドレターキューとメインキュー）
+    const deadLetterQueue = new sqs.Queue(this, 'DataCollectionDLQ', {
+      queueName: 'financial-data-collection-dlq',
+      retentionPeriod: cdk.Duration.days(14),
+    });
+
+    const dataCollectionQueue = new sqs.Queue(this, 'DataCollectionQueue', {
+      queueName: 'financial-data-collection-queue',
+      visibilityTimeout: cdk.Duration.seconds(30), // 30秒に短縮（処理時間約4秒 + バッファ）
+      deadLetterQueue: {
+        queue: deadLetterQueue,
+        maxReceiveCount: 3
+      }
+    });
+
+    // データ収集Lambda関数
+    const dataCollectionFunction = new lambda.Function(this, 'DataCollectionFunction', {
+      runtime: lambda.Runtime.PYTHON_3_13,
+      handler: 'handler.lambda_handler',
+      code: lambda.Code.fromAsset('../src/data-collection'),
+      functionName: 'data_collection_function',
+      timeout: cdk.Duration.minutes(15),
+      environment: {
+        DYNAMODB_TABLE: 'company-earnings',
+        SQS_QUEUE_URL: dataCollectionQueue.queueUrl,
+        S3_BUCKET: 'financial-dashboard-host',
+        EDINET_API_KEY_PARAM: '/financial-api/edinet-api-key'
+      }
+    });
+
+    // SQSキューアクセス権限
+    dataCollectionQueue.grantSendMessages(dataCollectionFunction);
+    dataCollectionQueue.grantConsumeMessages(dataCollectionFunction);
+    
+    // S3アクセス権限
+    const s3Policy = new iam.PolicyStatement({
+      effect: iam.Effect.ALLOW,
+      actions: [
+        's3:GetObject',
+        's3:PutObject',
+        's3:ListBucket'
+      ],
+      resources: [
+        'arn:aws:s3:::financial-dashboard-host',
+        'arn:aws:s3:::financial-dashboard-host/*'
+      ]
+    });
+    
+    dataCollectionFunction.addToRolePolicy(s3Policy);
+    dataCollectionFunction.addToRolePolicy(dynamoDbPolicy);
+
+    // EDINET APIキー用のSSM権限
+    const edinetSsmPolicy = new iam.PolicyStatement({
+      effect: iam.Effect.ALLOW,
+      actions: [
+        'ssm:GetParameter'
+      ],
+      resources: [
+        'arn:aws:ssm:*:*:parameter/financial-api/edinet-api-key'
+      ]
+    });
+    
+    dataCollectionFunction.addToRolePolicy(edinetSsmPolicy);
+
+    // EventBridge月次スケジュール（毎月1日午前2時）
+    const monthlyRule = new events.Rule(this, 'MonthlyDataCollection', {
+      ruleName: 'financial-data-monthly-collection',
+      description: '月次財務データ収集（毎月1日午前2時実行）',
+      schedule: events.Schedule.cron({
+        minute: '0',
+        hour: '2',
+        day: '1',
+        month: '*',
+        year: '*'
+      })
+    });
+
+    // EventBridgeターゲット
+    monthlyRule.addTarget(new targets.LambdaFunction(dataCollectionFunction, {
+      event: events.RuleTargetInput.fromObject({
+        action: 'monthly_collection',
+        filing_year: new Date().getFullYear().toString()
+      })
+    }));
+
+    // SQSをLambda関数のトリガーとして設定
+    dataCollectionFunction.addEventSource(new lambdaEventSources.SqsEventSource(dataCollectionQueue, {
+      batchSize: 1, // 1つずつ処理
+      maxBatchingWindow: cdk.Duration.seconds(0)
+    }));
+
     // アウトプット
     new cdk.CfnOutput(this, 'ApiUrl', {
       value: httpApi.url || '',
@@ -171,6 +266,11 @@ export class FinancialApiStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'S3BucketWebsiteUrl', {
       value: `http://${websiteBucket.bucketName}.s3-website-ap-northeast-1.amazonaws.com`,
       description: 'S3 Website URL (HTTP)',
+    });
+
+    new cdk.CfnOutput(this, 'SQSQueueUrl', {
+      value: dataCollectionQueue.queueUrl,
+      description: 'Data Collection SQS Queue URL',
     });
   }
 }
