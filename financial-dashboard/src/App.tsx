@@ -14,9 +14,9 @@ const MainPage: React.FC = () => {
   const [companiesLoading, setCompaniesLoading] = useState(false);
   const [companiesError, setCompaniesError] = useState<Error | null>(null);
 
-  const handleCompanySelect = (companyName: string) => {
-    // 詳細ページに遷移
-    window.location.href = `/detail/${encodeURIComponent(companyName)}`;
+  const handleCompanySelect = (company: Company) => {
+    // 証券コードで詳細ページに遷移
+    window.location.href = `/company/${company.security_code}`;
   };
 
   const handleCompanySearch = async (query: string) => {
@@ -89,7 +89,7 @@ function App() {
       <div className="App">
         <Routes>
           <Route path="/" element={<MainPage />} />
-          <Route path="/detail/:companyName" element={<CompanyDetail />} />
+          <Route path="/company/:securityCode" element={<CompanyDetail />} />
         </Routes>
       </div>
     </Router>

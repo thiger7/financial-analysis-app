@@ -33,6 +33,7 @@ export interface FinancialData {
   financing_cf: number;
   equity_ratio: number;
   company_type: CompanyType;
+  analytics?: string | null;  // AI分析結果（キャッシュ済みの場合）
 }
 
 export interface ComparisonData {

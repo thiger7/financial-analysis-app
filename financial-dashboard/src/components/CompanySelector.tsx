@@ -3,7 +3,7 @@ import { Company } from '../types';
 
 interface CompanySelectorProps {
   companies: Company[];
-  onCompanySelect: (companyName: string) => void;
+  onCompanySelect: (company: Company) => void;
   onCompanySearch: (query: string) => void;
   loading: boolean;
   searchQuery: string;
@@ -85,7 +85,7 @@ const CompanySelector: React.FC<CompanySelectorProps> = ({
               
               <div className="company-actions">
                 <button
-                  onClick={() => onCompanySelect(company.company_name)}
+                  onClick={() => onCompanySelect(company)}
                   className="detail-btn"
                   disabled={loading}
                 >

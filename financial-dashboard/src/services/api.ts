@@ -84,6 +84,40 @@ export const apiService = {
     });
   },
 
+  // 証券コードで企業の財務データを直接取得
+  async getCompanyDataBySecurityCode(securityCode: string, year?: string): Promise<FinancialData> {
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      let url = API_BASE_URL + API_ENDPOINTS.companyByCode(securityCode);
+      if (year) {
+        url += `?year=${year}`;
+      }
+      
+      xhr.open('GET', url, true);
+      
+      xhr.onreadystatechange = function() {
+        if (xhr.readyState === 4) {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            try {
+              const data = JSON.parse(xhr.responseText);
+              resolve(data);
+            } catch (parseError) {
+              reject(new Error('Failed to parse response'));
+            }
+          } else {
+            reject(new Error(`HTTP error! status: ${xhr.status}`));
+          }
+        }
+      };
+      
+      xhr.onerror = function() {
+        reject(new Error('Network error'));
+      };
+      
+      xhr.send();
+    });
+  },
+
   // 個別企業データ取得
   async getCompanyData(companyName: string, year?: string): Promise<FinancialData> {
     return new Promise((resolve, reject) => {

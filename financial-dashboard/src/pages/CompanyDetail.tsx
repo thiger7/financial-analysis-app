@@ -3,25 +3,30 @@ import { useParams, useNavigate } from 'react-router-dom';
 import useSWR from 'swr';
 import ReactMarkdown from 'react-markdown';
 import { apiService } from '../services/api';
-import { FinancialData } from '../types';
+import { FinancialData, Company } from '../types';
 import FinancialCharts from '../components/FinancialCharts';
 
 const CompanyDetail: React.FC = () => {
-  const { companyName } = useParams<{ companyName: string }>();
+  const { securityCode } = useParams<{ securityCode: string }>();
   const navigate = useNavigate();
   const [analysis, setAnalysis] = useState<any>(null);
   const [analysisLoading, setAnalysisLoading] = useState<boolean>(false);
   const [analysisError, setAnalysisError] = useState<string | null>(null);
   const [selectedYear, setSelectedYear] = useState<string>('');
 
-  // 最初に年度情報を取得
-  const { data: initialData } = useSWR<FinancialData>(
-    companyName ? ['company-initial', companyName] : null,
+  // 証券コードから企業の財務データを直接取得
+  const { data: initialData, error: financialDataError } = useSWR<FinancialData>(
+    securityCode ? ['company-data', securityCode] : null,
     async () => {
-      if (!companyName) throw new Error('企業名が指定されていません');
-      return await apiService.getCompanyData(decodeURIComponent(companyName));
+      if (!securityCode) throw new Error('証券コードが指定されていません');
+      console.log('Fetching company data for:', securityCode);
+      const result = await apiService.getCompanyDataBySecurityCode(securityCode);
+      console.log('Company data result:', result);
+      return result;
     }
   );
+
+  const companyName = initialData?.company_name;
 
   // 利用可能な年度から選択年度を決定
   const availableYears = initialData?.available_years || [];
@@ -36,11 +41,12 @@ const CompanyDetail: React.FC = () => {
     }
   );
 
+  // 証券コードがない場合のみリダイレクト（companyNameは非同期取得のため除外）
   useEffect(() => {
-    if (!companyName) {
+    if (!securityCode) {
       navigate('/');
     }
-  }, [companyName, navigate]);
+  }, [securityCode, navigate]);
 
   // Gemini分析を取得する関数
   const fetchAnalysis = async () => {
@@ -59,14 +65,25 @@ const CompanyDetail: React.FC = () => {
     }
   };
 
-  // 企業データが読み込まれた後に分析を自動取得
+  // 企業データが読み込まれた後に分析を確認・取得
   useEffect(() => {
     if (companyData && companyName && !analysis && !analysisLoading) {
-      fetchAnalysis();
+      // 既にDynamoDBにanalyticsがある場合はそれを使用
+      if (companyData.analytics) {
+        setAnalysis({
+          company_name: companyName,
+          analysis: companyData.analytics,
+          cached: true
+        });
+      } else {
+        // analyticsがない場合のみAI分析を実行
+        fetchAnalysis();
+      }
     }
   }, [companyData, companyName]);
 
-  if (isLoading) {
+  // ローディング中または証券コードがない場合は先にローディング表示
+  if (isLoading || !securityCode) {
     return (
       <div style={{ 
         display: 'flex', 
@@ -81,7 +98,8 @@ const CompanyDetail: React.FC = () => {
     );
   }
 
-  if (error) {
+  // 企業データが見つからない場合
+  if (financialDataError) {
     return (
       <div style={{ padding: '2rem', textAlign: 'center' }}>
         <div style={{ 
@@ -91,22 +109,38 @@ const CompanyDetail: React.FC = () => {
           borderRadius: '8px',
           marginBottom: '1rem'
         }}>
-          ⚠️ データの取得に失敗しました: {error.message}
+          ⚠️ 証券コード「{securityCode}」の企業が見つかりませんでした
         </div>
         <button
           onClick={() => navigate('/')}
           style={{
-            padding: '0.75rem 1.5rem',
-            backgroundColor: '#667eea',
+            padding: '0.5rem 1rem',
+            fontSize: '1rem',
+            backgroundColor: '#3182ce',
             color: 'white',
             border: 'none',
             borderRadius: '6px',
-            fontSize: '1rem',
             cursor: 'pointer'
           }}
         >
-          トップページに戻る
+          検索画面に戻る
         </button>
+      </div>
+    );
+  }
+
+  // 企業データが取得できていない場合はローディング
+  if (!initialData || !companyName) {
+    return (
+      <div style={{ 
+        display: 'flex', 
+        justifyContent: 'center', 
+        alignItems: 'center', 
+        minHeight: '50vh',
+        fontSize: '1.2rem',
+        color: '#666'
+      }}>
+        企業データを取得しています...
       </div>
     );
   }
@@ -206,9 +240,6 @@ const CompanyDetail: React.FC = () => {
         boxShadow: '0 2px 10px rgba(0, 0, 0, 0.1)'
       }}>
         <div style={{ 
-          display: 'flex', 
-          justifyContent: 'space-between', 
-          alignItems: 'center',
           marginBottom: '1.5rem'
         }}>
           <h2 style={{ 
@@ -220,22 +251,6 @@ const CompanyDetail: React.FC = () => {
           }}>
             🤖 AI企業分析（Gemini）
           </h2>
-          {!analysisLoading && (
-            <button
-              onClick={fetchAnalysis}
-              style={{
-                padding: '0.5rem 1rem',
-                backgroundColor: '#667eea',
-                color: 'white',
-                border: 'none',
-                borderRadius: '6px',
-                cursor: 'pointer',
-                fontSize: '0.9rem'
-              }}
-            >
-              分析を再取得
-            </button>
-          )}
         </div>
 
         {analysisLoading && (
