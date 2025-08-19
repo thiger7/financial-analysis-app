@@ -4,6 +4,9 @@ import * as iam from 'aws-cdk-lib/aws-iam';
 import * as apigatewayv2 from 'aws-cdk-lib/aws-apigatewayv2';
 import * as integrations from 'aws-cdk-lib/aws-apigatewayv2-integrations';
 import * as ssm from 'aws-cdk-lib/aws-ssm';
+import * as s3 from 'aws-cdk-lib/aws-s3';
+import * as cloudfront from 'aws-cdk-lib/aws-cloudfront';
+import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import { Construct } from 'constructs';
 
 export class FinancialApiStack extends cdk.Stack {
@@ -123,10 +126,51 @@ export class FinancialApiStack extends cdk.Stack {
       integration: companyAnalysisIntegration,
     });
 
+    // 既存のS3バケットを参照
+    const websiteBucket = s3.Bucket.fromBucketName(this, 'WebsiteBucket', 'financial-dashboard-host');
+
+    // CloudFrontディストリビューション
+    const distribution = new cloudfront.Distribution(this, 'WebsiteDistribution', {
+      defaultBehavior: {
+        origin: new origins.HttpOrigin('financial-dashboard-host.s3-website-ap-northeast-1.amazonaws.com', {
+          protocolPolicy: cloudfront.OriginProtocolPolicy.HTTP_ONLY,
+        }),
+        viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+        allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
+        cachedMethods: cloudfront.CachedMethods.CACHE_GET_HEAD,
+        cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
+      },
+      defaultRootObject: 'index.html',
+      errorResponses: [
+        {
+          httpStatus: 404,
+          responseHttpStatus: 200,
+          responsePagePath: '/index.html',
+          ttl: cdk.Duration.minutes(30),
+        },
+        {
+          httpStatus: 403,
+          responseHttpStatus: 200,
+          responsePagePath: '/index.html',
+          ttl: cdk.Duration.minutes(30),
+        },
+      ],
+    });
+
     // アウトプット
     new cdk.CfnOutput(this, 'ApiUrl', {
       value: httpApi.url || '',
       description: 'Financial API Gateway URL',
+    });
+
+    new cdk.CfnOutput(this, 'CloudFrontUrl', {
+      value: `https://${distribution.distributionDomainName}`,
+      description: 'CloudFront Distribution URL (HTTPS)',
+    });
+
+    new cdk.CfnOutput(this, 'S3BucketWebsiteUrl', {
+      value: `http://${websiteBucket.bucketName}.s3-website-ap-northeast-1.amazonaws.com`,
+      description: 'S3 Website URL (HTTP)',
     });
   }
 }
