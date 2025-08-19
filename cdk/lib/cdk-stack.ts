@@ -1,0 +1,124 @@
+import * as cdk from 'aws-cdk-lib';
+import * as lambda from 'aws-cdk-lib/aws-lambda';
+import * as iam from 'aws-cdk-lib/aws-iam';
+import * as apigatewayv2 from 'aws-cdk-lib/aws-apigatewayv2';
+import * as integrations from 'aws-cdk-lib/aws-apigatewayv2-integrations';
+import * as ssm from 'aws-cdk-lib/aws-ssm';
+import { Construct } from 'constructs';
+
+export class FinancialApiStack extends cdk.Stack {
+  constructor(scope: Construct, id: string, props?: cdk.StackProps) {
+    super(scope, id, props);
+
+    // Lambda関数1: 企業データ取得
+    const companyDataFunction = new lambda.Function(this, 'CompanyDataFunction', {
+      runtime: lambda.Runtime.PYTHON_3_13,
+      handler: 'handler.lambda_handler',
+      code: lambda.Code.fromAsset('../src/company-data'),
+      functionName: 'company_data_function',
+      timeout: cdk.Duration.seconds(30),
+      environment: {
+        DYNAMODB_TABLE: 'company-earnings',
+        GEMINI_API_KEY_PARAM: '/financial-api/gemini-api-key'
+      }
+    });
+
+    // Lambda関数2: 企業検索
+    const companySearchFunction = new lambda.Function(this, 'CompanySearchFunction', {
+      runtime: lambda.Runtime.PYTHON_3_13,
+      handler: 'handler.lambda_handler',
+      code: lambda.Code.fromAsset('../src/company-search'),
+      functionName: 'company_search_function',
+      timeout: cdk.Duration.seconds(30),
+      environment: {
+        DYNAMODB_TABLE: 'company-earnings',
+        GEMINI_API_KEY_PARAM: '/financial-api/gemini-api-key'
+      }
+    });
+
+    // Lambda関数3: AI企業分析（タイムアウト延長）
+    const companyAnalysisFunction = new lambda.Function(this, 'CompanyAnalysisFunction', {
+      runtime: lambda.Runtime.PYTHON_3_13,
+      handler: 'handler.lambda_handler',
+      code: lambda.Code.fromAsset('../src/company-analysis'),
+      functionName: 'company_analysis_function',
+      timeout: cdk.Duration.seconds(60),
+      environment: {
+        DYNAMODB_TABLE: 'company-earnings',
+        GEMINI_API_KEY_PARAM: '/financial-api/gemini-api-key'
+      }
+    });
+
+    // DynamoDB読み取り権限をLambda関数に付与
+    const dynamoDbPolicy = new iam.PolicyStatement({
+      effect: iam.Effect.ALLOW,
+      actions: [
+        'dynamodb:Scan',
+        'dynamodb:GetItem',
+        'dynamodb:Query'
+      ],
+      resources: [
+        'arn:aws:dynamodb:*:*:table/company-earnings'
+      ]
+    });
+
+    companyDataFunction.addToRolePolicy(dynamoDbPolicy);
+    companySearchFunction.addToRolePolicy(dynamoDbPolicy);
+    companyAnalysisFunction.addToRolePolicy(dynamoDbPolicy);
+
+    // SSM Parameter Store読み取り権限
+    const ssmPolicy = new iam.PolicyStatement({
+      effect: iam.Effect.ALLOW,
+      actions: [
+        'ssm:GetParameter'
+      ],
+      resources: [
+        'arn:aws:ssm:*:*:parameter/financial-api/gemini-api-key'
+      ]
+    });
+
+    companyDataFunction.addToRolePolicy(ssmPolicy);
+    companySearchFunction.addToRolePolicy(ssmPolicy);
+    companyAnalysisFunction.addToRolePolicy(ssmPolicy);
+
+    // HTTP API の追加
+    const httpApi = new apigatewayv2.HttpApi(this, 'FinancialHttpApi', {
+      apiName: 'financial-api',
+      corsPreflight: {
+        allowOrigins: ['*'],
+        allowMethods: [apigatewayv2.CorsHttpMethod.GET],
+        allowHeaders: ['*'],
+      },
+    });
+
+    // GET /company/{name} エンドポイント
+    const companyDataIntegration = new integrations.HttpLambdaIntegration('CompanyDataIntegration', companyDataFunction);
+    httpApi.addRoutes({
+      path: '/company/{name}',
+      methods: [apigatewayv2.HttpMethod.GET],
+      integration: companyDataIntegration,
+    });
+
+    // GET /search エンドポイント
+    const companySearchIntegration = new integrations.HttpLambdaIntegration('CompanySearchIntegration', companySearchFunction);
+    httpApi.addRoutes({
+      path: '/search',
+      methods: [apigatewayv2.HttpMethod.GET],
+      integration: companySearchIntegration,
+    });
+
+    // GET /analysis/{name} エンドポイント
+    const companyAnalysisIntegration = new integrations.HttpLambdaIntegration('CompanyAnalysisIntegration', companyAnalysisFunction);
+    httpApi.addRoutes({
+      path: '/analysis/{name}',
+      methods: [apigatewayv2.HttpMethod.GET],
+      integration: companyAnalysisIntegration,
+    });
+
+    // アウトプット
+    new cdk.CfnOutput(this, 'ApiUrl', {
+      value: httpApi.url || '',
+      description: 'Financial API Gateway URL',
+    });
+  }
+}
