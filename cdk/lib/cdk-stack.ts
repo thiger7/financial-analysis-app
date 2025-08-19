@@ -12,6 +12,7 @@ import * as origins from 'aws-cdk-lib/aws-cloudfront-origins';
 import * as events from 'aws-cdk-lib/aws-events';
 import * as targets from 'aws-cdk-lib/aws-events-targets';
 import * as sqs from 'aws-cdk-lib/aws-sqs';
+import * as cognito from 'aws-cdk-lib/aws-cognito';
 import { Construct } from 'constructs';
 
 export class FinancialApiStack extends cdk.Stack {
@@ -346,6 +347,66 @@ export class FinancialApiStack extends cdk.Stack {
       maxBatchingWindow: cdk.Duration.seconds(0)
     }));
 
+    // Cognito User Pool
+    const userPool = new cognito.UserPool(this, 'FinancialAppUserPool', {
+      userPoolName: 'financial-app-users',
+      selfSignUpEnabled: true,
+      signInAliases: {
+        email: true,
+      },
+      autoVerify: {
+        email: true,
+      },
+      standardAttributes: {
+        email: {
+          required: true,
+          mutable: true,
+        },
+      },
+      passwordPolicy: {
+        minLength: 8,
+        requireLowercase: true,
+        requireUppercase: true,
+        requireDigits: true,
+      },
+      accountRecovery: cognito.AccountRecovery.EMAIL_ONLY,
+      removalPolicy: cdk.RemovalPolicy.DESTROY, // 開発用
+    });
+
+    // Cognito User Pool Domain
+    const userPoolDomain = new cognito.UserPoolDomain(this, 'FinancialAppUserPoolDomain', {
+      userPool,
+      cognitoDomain: {
+        domainPrefix: 'financial-app-auth', // ユニークなプレフィックス
+      },
+    });
+
+    // Cognito User Pool Client
+    const userPoolClient = new cognito.UserPoolClient(this, 'FinancialAppUserPoolClient', {
+      userPool,
+      userPoolClientName: 'financial-app-client',
+      authFlows: {
+        userSrp: true,
+        userPassword: true,
+      },
+      generateSecret: false, // SPAでは不要
+      refreshTokenValidity: cdk.Duration.days(30),
+      accessTokenValidity: cdk.Duration.hours(1),
+      idTokenValidity: cdk.Duration.hours(1),
+      oAuth: {
+        flows: {
+          authorizationCodeGrant: true,
+        },
+        scopes: [
+          cognito.OAuthScope.OPENID,
+          cognito.OAuthScope.EMAIL,
+          cognito.OAuthScope.PROFILE,
+        ],
+        callbackUrls: ['https://dzoy3qvolg5u5.cloudfront.net'],
+        logoutUrls: ['https://dzoy3qvolg5u5.cloudfront.net'],
+      },
+    });
+
     // アウトプット
     new cdk.CfnOutput(this, 'ApiUrl', {
       value: httpApi.url || '',
@@ -365,6 +426,21 @@ export class FinancialApiStack extends cdk.Stack {
     new cdk.CfnOutput(this, 'SQSQueueUrl', {
       value: dataCollectionQueue.queueUrl,
       description: 'Data Collection SQS Queue URL',
+    });
+
+    new cdk.CfnOutput(this, 'UserPoolId', {
+      value: userPool.userPoolId,
+      description: 'Cognito User Pool ID',
+    });
+
+    new cdk.CfnOutput(this, 'UserPoolClientId', {
+      value: userPoolClient.userPoolClientId,
+      description: 'Cognito User Pool Client ID',
+    });
+
+    new cdk.CfnOutput(this, 'UserPoolDomain', {
+      value: userPoolDomain.baseUrl(),
+      description: 'Cognito User Pool Domain URL',
     });
   }
 }

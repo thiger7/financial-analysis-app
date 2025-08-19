@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
-import useSWR from 'swr';
 import { apiService } from './services/api';
 import { Company } from './types';
 import CompanySelector from './components/CompanySelector';
 import CompanyDetail from './pages/CompanyDetail';
+import Login from './pages/Login';
+import { isAuthenticated, getCurrentUser, signOut, User } from './utils/auth';
 import './App.css';
 
 // メインページコンポーネント
@@ -84,9 +85,76 @@ const MainPage: React.FC = () => {
 };
 
 function App() {
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    // 認証状態を確認
+    if (isAuthenticated()) {
+      const currentUser = getCurrentUser();
+      setUser(currentUser);
+    }
+    setLoading(false);
+  }, []);
+
+  const handleLogin = (userData: User) => {
+    setUser(userData);
+  };
+
+  const handleLogout = () => {
+    signOut();
+    setUser(null);
+  };
+
+  if (loading) {
+    return (
+      <div style={{ 
+        display: 'flex', 
+        justifyContent: 'center', 
+        alignItems: 'center', 
+        height: '100vh',
+        fontSize: '18px'
+      }}>
+        読み込み中...
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <Login onLogin={handleLogin} />;
+  }
+
   return (
     <Router>
       <div className="App">
+        <header style={{ 
+          padding: '1rem', 
+          backgroundColor: '#f8f9fa', 
+          borderBottom: '1px solid #dee2e6',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center'
+        }}>
+          <h1>財務分析システム</h1>
+          <div>
+            <span style={{ marginRight: '1rem' }}>
+              ようこそ、{user.email}さん
+            </span>
+            <button 
+              onClick={handleLogout}
+              style={{
+                padding: '0.5rem 1rem',
+                backgroundColor: '#dc3545',
+                color: 'white',
+                border: 'none',
+                borderRadius: '4px',
+                cursor: 'pointer'
+              }}
+            >
+              ログアウト
+            </button>
+          </div>
+        </header>
         <Routes>
           <Route path="/" element={<MainPage />} />
           <Route path="/company/:securityCode" element={<CompanyDetail />} />
