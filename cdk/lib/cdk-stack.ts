@@ -55,7 +55,8 @@ export class FinancialApiStack extends cdk.Stack {
       actions: [
         'dynamodb:Scan',
         'dynamodb:GetItem',
-        'dynamodb:Query'
+        'dynamodb:Query',
+        'dynamodb:UpdateItem'
       ],
       resources: [
         'arn:aws:dynamodb:*:*:table/company-earnings'
@@ -95,6 +96,13 @@ export class FinancialApiStack extends cdk.Stack {
     const companyDataIntegration = new integrations.HttpLambdaIntegration('CompanyDataIntegration', companyDataFunction);
     httpApi.addRoutes({
       path: '/company/{name}',
+      methods: [apigatewayv2.HttpMethod.GET],
+      integration: companyDataIntegration,
+    });
+
+    // GET /company-by-code/{securityCode} エンドポイント
+    httpApi.addRoutes({
+      path: '/company-by-code/{securityCode}',
       methods: [apigatewayv2.HttpMethod.GET],
       integration: companyDataIntegration,
     });
