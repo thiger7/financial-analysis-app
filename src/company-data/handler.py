@@ -2,7 +2,7 @@ import json
 import boto3
 import os
 from decimal import Decimal
-from boto3.dynamodb.conditions import Attr
+from boto3.dynamodb.conditions import Attr, Key
 
 # DynamoDB接続
 dynamodb = boto3.resource('dynamodb', region_name='ap-northeast-1')
@@ -63,6 +63,96 @@ def analyze_company_type(operating_cf, investing_cf, financing_cf):
             'health_score': 1,
             'color': '#dc3545'  # 赤
         }
+
+def get_company_by_security_code(security_code, filing_year=None):
+    """証券コードで企業の財務データを直接取得（プライマリキー使用）"""
+    try:
+        print(f"Getting company data by security code: '{security_code}', year: {filing_year}")
+        
+        if filing_year:
+            # 特定年度のデータを取得
+            filing_date = f"{filing_year}-03-31"  # 多くの企業は3月決算
+            try:
+                response = table.get_item(
+                    Key={
+                        'security_code': security_code,
+                        'filing_date': filing_date
+                    }
+                )
+                if 'Item' not in response:
+                    # 3月決算でない場合、その年度のデータを検索
+                    response = table.query(
+                        KeyConditionExpression=Key('security_code').eq(security_code) & Key('filing_date').begins_with(filing_year)
+                    )
+                    if not response['Items']:
+                        return create_response(404, {'error': f'Data not found for {filing_year}'})
+                    company_data = response['Items'][0]
+                else:
+                    company_data = response['Item']
+            except Exception as e:
+                print(f"Error getting specific year data: {str(e)}")
+                return create_response(500, {'error': 'Internal server error'})
+        else:
+            # 最新のデータを取得
+            response = table.query(
+                KeyConditionExpression=Key('security_code').eq(security_code),
+                ScanIndexForward=False,  # 降順（最新が先頭）
+                Limit=1
+            )
+            
+            if not response['Items']:
+                return create_response(404, {'error': 'Company not found'})
+            
+            company_data = response['Items'][0]
+        
+        # 利用可能な年度を取得
+        years_response = table.query(
+            KeyConditionExpression=Key('security_code').eq(security_code),
+            ProjectionExpression='filing_date'
+        )
+        available_years = sorted(list(set([
+            item.get('filing_date', '')[:4] for item in years_response['Items'] 
+            if item.get('filing_date')
+        ])), reverse=True)
+        
+        # 財務データを処理して返す
+        financial_data = {
+            'company_name': company_data.get('company_name'),
+            'security_code': company_data.get('security_code'),
+            'filing_date': company_data.get('filing_date'),
+            'created_at': company_data.get('created_at'),
+            'available_years': available_years,
+            'revenue': float(company_data.get('revenue', 0)),
+            'gross_profit': float(company_data.get('gross_profit', 0)),
+            'operating_profit': float(company_data.get('operating_profit', 0)),
+            'net_income': float(company_data.get('net_income', 0)),
+            'assets': float(company_data.get('assets', 0)),
+            'liabilities': float(company_data.get('liabilities', 0)),
+            'net_assets': float(company_data.get('net_assets', 0)),
+            'operating_cf': float(company_data.get('operating_cf', 0)),
+            'investing_cf': float(company_data.get('investing_cf', 0)),
+            'financing_cf': float(company_data.get('financing_cf', 0)),
+            'analytics': company_data.get('analytics')  # AI分析結果（あれば含める）
+        }
+        
+        # 財務比率を計算
+        if financial_data['assets'] > 0:
+            financial_data['equity_ratio'] = (financial_data['net_assets'] / financial_data['assets']) * 100
+        else:
+            financial_data['equity_ratio'] = 0
+        
+        # 企業タイプを判定
+        financial_data['company_type'] = analyze_company_type(
+            financial_data['operating_cf'],
+            financial_data['investing_cf'], 
+            financial_data['financing_cf']
+        )
+        
+        return create_response(200, financial_data)
+        
+    except Exception as e:
+        print(f"Error getting company data by security code: {str(e)}")
+        return create_response(500, {'error': 'Internal server error'})
 
 def get_company_financial_data(company_name, filing_year=None):
     """特定企業の財務データを取得（年度指定可能）"""
@@ -135,7 +225,8 @@ def get_company_financial_data(company_name, filing_year=None):
             'net_assets': float(company_data.get('net_assets', 0)),
             'operating_cf': float(company_data.get('operating_cf', 0)),
             'investing_cf': float(company_data.get('investing_cf', 0)),
-            'financing_cf': float(company_data.get('financing_cf', 0))
+            'financing_cf': float(company_data.get('financing_cf', 0)),
+            'analytics': company_data.get('analytics')  # AI分析結果（あれば含める）
         }
         
         # 財務比率を計算
@@ -162,26 +253,45 @@ def lambda_handler(event, context):
     try:
         print(f"Event: {event}")
         
-        # Lambda関数URLとAPI Gatewayの両方に対応
+        # API Gateway v2形式とLambda関数URLの両方に対応
         if 'requestContext' in event and 'http' in event['requestContext']:
-            # Lambda関数URL形式
+            # Lambda関数URL形式またはAPI Gateway v2形式
             method = event['requestContext']['http']['method']
             path = event['requestContext']['http']['path']
             query_params = event.get('queryStringParameters') or {}
+            path_params = event.get('pathParameters') or {}
         else:
-            # API Gateway形式
+            # API Gateway v1形式
             method = event.get('httpMethod', 'GET')
             path = event.get('path', '/')
             query_params = event.get('queryStringParameters') or {}
-        
+            path_params = event.get('pathParameters') or {}
         
         print(f"Request: {method} {path}")
         print(f"Query params: {query_params}")
+        print(f"Path params: {path_params}")
         
         if method == 'GET':
-            # パスパラメータから企業名を取得
+            # API Gateway v2のpathParametersを優先的に使用
+            if 'securityCode' in path_params:
+                # /company-by-code/{securityCode} エンドポイント
+                security_code = path_params['securityCode']
+                filing_year = query_params.get('year')
+                print(f"Getting company by security code (from pathParams): '{security_code}', year: {filing_year}")
+                return get_company_by_security_code(security_code, filing_year)
+            
+            # パスパラメータから企業名または証券コードを取得（フォールバック）
             path_segments = path.strip('/').split('/')
-            if len(path_segments) >= 2 and path_segments[0] == 'company':
+            if len(path_segments) >= 2 and path_segments[0] == 'company-by-code':
+                # /company-by-code/{security_code} から証券コードを抽出
+                security_code = path_segments[1]
+                filing_year = query_params.get('year')
+                if security_code:
+                    print(f"Getting company by security code (from path): '{security_code}', year: {filing_year}")
+                    return get_company_by_security_code(security_code, filing_year)
+                else:
+                    return create_response(400, {'error': 'Security code required'})
+            elif len(path_segments) >= 2 and path_segments[0] == 'company':
                 # /company/{company_name} から会社名を抽出
                 company_name = path_segments[1]
                 filing_year = query_params.get('year')

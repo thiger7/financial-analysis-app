@@ -4,6 +4,7 @@ import os
 from decimal import Decimal
 from boto3.dynamodb.conditions import Attr
 from urllib import request
+from datetime import datetime
 
 # DynamoDB接続
 dynamodb = boto3.resource('dynamodb', region_name='ap-northeast-1')
@@ -140,6 +141,24 @@ def get_company_analysis(company_name):
             
             if 'candidates' in gemini_data and len(gemini_data['candidates']) > 0:
                 analysis_text = gemini_data['candidates'][0]['content']['parts'][0]['text']
+                
+                # 分析結果をDynamoDBに保存
+                try:
+                    table.update_item(
+                        Key={
+                            'security_code': company_data.get('security_code'),
+                            'filing_date': company_data.get('filing_date')
+                        },
+                        UpdateExpression='SET analytics = :analytics, analytics_generated_at = :generated_at',
+                        ExpressionAttributeValues={
+                            ':analytics': analysis_text,
+                            ':generated_at': datetime.now().isoformat()
+                        }
+                    )
+                    print(f"Analytics saved to DynamoDB for {company_name}")
+                except Exception as save_error:
+                    print(f"Failed to save analytics to DynamoDB: {str(save_error)}")
+                    # 保存エラーがあってもレスポンスは返す
                 
                 return create_response(200, {
                     'company_name': company_name,
