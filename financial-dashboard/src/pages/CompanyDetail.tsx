@@ -50,13 +50,13 @@ const CompanyDetail: React.FC = () => {
 
   // Gemini分析を取得する関数
   const fetchAnalysis = async () => {
-    if (!companyName) return;
+    if (!companyName || !currentSelectedYear) return;
     
     setAnalysisLoading(true);
     setAnalysisError(null);
     
     try {
-      const analysisData = await apiService.getCompanyAnalysis(decodeURIComponent(companyName));
+      const analysisData = await apiService.getCompanyAnalysis(decodeURIComponent(companyName), currentSelectedYear);
       setAnalysis(analysisData);
     } catch (error: any) {
       setAnalysisError(error.message || 'AI分析の取得に失敗しました');
@@ -65,22 +65,28 @@ const CompanyDetail: React.FC = () => {
     }
   };
 
-  // 企業データが読み込まれた後に分析を確認・取得
+  // 年度が変更された時または企業データが変更された時に分析を取得
   useEffect(() => {
-    if (companyData && companyName && !analysis && !analysisLoading) {
+    // 分析をリセット
+    setAnalysis(null);
+    setAnalysisError(null);
+    setAnalysisLoading(false);
+    
+    if (companyData && companyName && currentSelectedYear) {
       // 既にDynamoDBにanalyticsがある場合はそれを使用
       if (companyData.analytics) {
         setAnalysis({
           company_name: companyName,
           analysis: companyData.analytics,
-          cached: true
+          cached: true,
+          year: currentSelectedYear
         });
       } else {
         // analyticsがない場合のみAI分析を実行
         fetchAnalysis();
       }
     }
-  }, [companyData, companyName]);
+  }, [companyData, currentSelectedYear]);
 
   // ローディング中または証券コードがない場合は先にローディング表示
   if (isLoading || !securityCode) {
@@ -249,7 +255,7 @@ const CompanyDetail: React.FC = () => {
             borderBottom: '2px solid #e2e8f0',
             paddingBottom: '0.5rem'
           }}>
-            🤖 AI企業分析（Gemini）
+            🤖 AI企業分析（Gemini） {currentSelectedYear && `- ${currentSelectedYear}年度`}
           </h2>
         </div>
 

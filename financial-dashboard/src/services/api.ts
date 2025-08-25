@@ -186,11 +186,14 @@ export const apiService = {
   },
 
   // Gemini企業分析取得
-  async getCompanyAnalysis(companyName: string): Promise<any> {
+  async getCompanyAnalysis(companyName: string, year?: string): Promise<any> {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
       const encodedName = encodeURIComponent(companyName);
-      const url = `${API_BASE_URL}/analysis/${encodedName}`;
+      let url = `${API_BASE_URL}/analysis/${encodedName}`;
+      if (year) {
+        url += `?year=${year}`;
+      }
       
       xhr.open('GET', url, true);
       // タイムアウトを60秒に設定（Gemini APIの応答が遅い可能性があるため）

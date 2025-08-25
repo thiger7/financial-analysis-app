@@ -24,10 +24,10 @@ def create_response(status_code, body):
         'body': json.dumps(body, default=decimal_default, ensure_ascii=False)
     }
 
-def get_company_analysis(company_name):
+def get_company_analysis(company_name, year=None):
     """Gemini APIを使って企業分析を取得"""
     try:
-        print(f"Getting AI analysis for company: '{company_name}'")
+        print(f"Getting AI analysis for company: '{company_name}', year: {year}")
         
         # ページネーション対応の企業名完全一致検索
         all_items = []
@@ -55,21 +55,30 @@ def get_company_analysis(company_name):
         if not all_items:
             return create_response(404, {'error': 'Company not found'})
         
-        company_data = all_items[0]
+        # 年度が指定されている場合は該当年度のデータを取得
+        if year:
+            target_year_items = [item for item in all_items if item.get('filing_date', '').startswith(year)]
+            if not target_year_items:
+                return create_response(404, {'error': f'Data not found for year {year}'})
+            company_data = target_year_items[0]  # 該当年度の最初のデータを使用
+        else:
+            # 年度未指定の場合は最新年度のデータを取得
+            sorted_items = sorted(all_items, key=lambda x: x.get('filing_date', ''), reverse=True)
+            company_data = sorted_items[0]
         
         # 財務データを整理
         financial_summary = {
             '企業名': company_data.get('company_name'),
             '証券コード': company_data.get('security_code'),
             '決算日': company_data.get('filing_date'),
-            '売上高': f"{float(company_data.get('revenue', 0))/1000000000:.1f}億円",
-            '営業利益': f"{float(company_data.get('operating_profit', 0))/1000000000:.1f}億円",
-            '当期純利益': f"{float(company_data.get('net_income', 0))/1000000000:.1f}億円",
-            '総資産': f"{float(company_data.get('assets', 0))/1000000000:.1f}億円",
+            '売上高': f"{float(company_data.get('revenue', 0))/100000000:.1f}億円",
+            '営業利益': f"{float(company_data.get('operating_profit', 0))/100000000:.1f}億円",
+            '当期純利益': f"{float(company_data.get('net_income', 0))/100000000:.1f}億円",
+            '総資産': f"{float(company_data.get('assets', 0))/100000000:.1f}億円",
             '自己資本比率': f"{(float(company_data.get('net_assets', 0))/float(company_data.get('assets', 1)))*100:.1f}%",
-            '営業CF': f"{float(company_data.get('operating_cf', 0))/1000000000:.1f}億円",
-            '投資CF': f"{float(company_data.get('investing_cf', 0))/1000000000:.1f}億円",
-            '財務CF': f"{float(company_data.get('financing_cf', 0))/1000000000:.1f}億円"
+            '営業CF': f"{float(company_data.get('operating_cf', 0))/100000000:.1f}億円",
+            '投資CF': f"{float(company_data.get('investing_cf', 0))/100000000:.1f}億円",
+            '財務CF': f"{float(company_data.get('financing_cf', 0))/100000000:.1f}億円"
         }
         
         # Gemini APIに送るプロンプト
@@ -212,8 +221,14 @@ def lambda_handler(event, context):
                     try:
                         company_name = urllib.parse.unquote(company_name)
                         company_name = urllib.parse.unquote(company_name)  # 二重エンコード対応
-                        print(f"Getting analysis for company: '{company_name}'")
-                        return get_company_analysis(company_name)
+                        
+                        # クエリパラメータから年度を取得
+                        year = None
+                        if 'queryStringParameters' in event and event['queryStringParameters']:
+                            year = event['queryStringParameters'].get('year')
+                        
+                        print(f"Getting analysis for company: '{company_name}', year: {year}")
+                        return get_company_analysis(company_name, year)
                     except Exception as e:
                         print(f"URL decode error: {str(e)}")
                         return create_response(400, {'error': f'Invalid company name encoding: {str(e)}'})
