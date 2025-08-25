@@ -28,19 +28,19 @@ const FinancialCharts: React.FC<FinancialChartsProps> = ({ companyData }) => {
         <div className="metrics-grid">
           <div className="metric">
             <span className="label">売上高</span>
-            <span className="value">{(companyData.revenue / 1000000000).toFixed(1)}億円</span>
+            <span className="value">{(companyData.revenue / 100000000).toFixed(1)}億円</span>
           </div>
           <div className="metric">
             <span className="label">営業利益</span>
-            <span className="value">{(companyData.operating_profit / 1000000000).toFixed(1)}億円</span>
+            <span className="value">{(companyData.operating_profit / 100000000).toFixed(1)}億円</span>
           </div>
           <div className="metric">
             <span className="label">当期純利益</span>
-            <span className="value">{(companyData.net_income / 1000000000).toFixed(1)}億円</span>
+            <span className="value">{(companyData.net_income / 100000000).toFixed(1)}億円</span>
           </div>
           <div className="metric">
             <span className="label">総資産</span>
-            <span className="value">{(companyData.assets / 1000000000).toFixed(1)}億円</span>
+            <span className="value">{(companyData.assets / 100000000).toFixed(1)}億円</span>
           </div>
         </div>
       </div>
@@ -55,12 +55,12 @@ const FinancialCharts: React.FC<FinancialChartsProps> = ({ companyData }) => {
               data={[
                 {
                   category: '資産',
-                  assets: companyData.assets / 1000000000
+                  assets: companyData.assets / 100000000
                 },
                 {
                   category: '負債・純資産',
-                  liabilities: companyData.liabilities / 1000000000,
-                  net_assets: companyData.net_assets / 1000000000
+                  liabilities: companyData.liabilities / 100000000,
+                  net_assets: companyData.net_assets / 100000000
                 }
               ]}
               margin={{ top: 20, right: 30, left: 20, bottom: 5 }}
@@ -111,7 +111,7 @@ const FinancialCharts: React.FC<FinancialChartsProps> = ({ companyData }) => {
               <span style={{ fontSize: '14px', color: '#666', marginLeft: '10px' }}>(目安: 30%以上)</span>
             </div>
             <div style={{ fontSize: '14px', color: '#6c757d', marginTop: '5px' }}>
-              純資産 ÷ 資産合計 = {(companyData.net_assets / 1000000000).toFixed(1)}億円 ÷ {(companyData.assets / 1000000000).toFixed(1)}億円
+              純資産 ÷ 資産合計 = {(companyData.net_assets / 100000000).toFixed(1)}億円 ÷ {(companyData.assets / 100000000).toFixed(1)}億円
             </div>
           </div>
         </div>
@@ -124,10 +124,10 @@ const FinancialCharts: React.FC<FinancialChartsProps> = ({ companyData }) => {
             <BarChart
               data={[{
                 category: '損益階段',
-                net_income: companyData.net_income / 1000000000,
-                operating_profit: companyData.operating_profit / 1000000000,
-                gross_profit: companyData.gross_profit / 1000000000,
-                revenue: companyData.revenue / 1000000000
+                net_income: companyData.net_income / 100000000,
+                operating_profit: companyData.operating_profit / 100000000,
+                gross_profit: companyData.gross_profit / 100000000,
+                revenue: companyData.revenue / 100000000
               }]}
               margin={{ top: 20, right: 30, left: 20, bottom: 5 }}
               barCategoryGap={0}
@@ -165,19 +165,19 @@ const FinancialCharts: React.FC<FinancialChartsProps> = ({ companyData }) => {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '15px', maxWidth: '600px', margin: '0 auto' }}>
               <div style={{ textAlign: 'center', padding: '10px', backgroundColor: '#fff5e6', borderRadius: '8px' }}>
                 <div style={{ color: '#ff9500', fontWeight: 'bold', fontSize: '16px' }}>売上高</div>
-                <div style={{ fontSize: '18px', marginTop: '5px' }}>{(companyData.revenue / 1000000000).toFixed(1)}億円</div>
+                <div style={{ fontSize: '18px', marginTop: '5px' }}>{(companyData.revenue / 100000000).toFixed(1)}億円</div>
               </div>
               <div style={{ textAlign: 'center', padding: '10px', backgroundColor: '#f0fff0', borderRadius: '8px' }}>
                 <div style={{ color: '#90ee90', fontWeight: 'bold', fontSize: '16px' }}>売上総利益</div>
-                <div style={{ fontSize: '18px', marginTop: '5px' }}>{(companyData.gross_profit / 1000000000).toFixed(1)}億円</div>
+                <div style={{ fontSize: '18px', marginTop: '5px' }}>{(companyData.gross_profit / 100000000).toFixed(1)}億円</div>
               </div>
               <div style={{ textAlign: 'center', padding: '10px', backgroundColor: '#e6f3ff', borderRadius: '8px' }}>
                 <div style={{ color: '#bae1ff', fontWeight: 'bold', fontSize: '16px' }}>営業利益</div>
-                <div style={{ fontSize: '18px', marginTop: '5px' }}>{(companyData.operating_profit / 1000000000).toFixed(1)}億円</div>
+                <div style={{ fontSize: '18px', marginTop: '5px' }}>{(companyData.operating_profit / 100000000).toFixed(1)}億円</div>
               </div>
               <div style={{ textAlign: 'center', padding: '10px', backgroundColor: '#fff0f5', borderRadius: '8px' }}>
                 <div style={{ color: '#ffb3ba', fontWeight: 'bold', fontSize: '16px' }}>当期純利益</div>
-                <div style={{ fontSize: '18px', marginTop: '5px' }}>{(companyData.net_income / 1000000000).toFixed(1)}億円</div>
+                <div style={{ fontSize: '18px', marginTop: '5px' }}>{(companyData.net_income / 100000000).toFixed(1)}億円</div>
               </div>
             </div>
           </div>
@@ -195,9 +195,9 @@ const FinancialCharts: React.FC<FinancialChartsProps> = ({ companyData }) => {
                 <BarChart
                   data={[{
                     category: 'キャッシュフロー',
-                    operating_cf: companyData.operating_cf / 1000000000,
-                    investing_cf: companyData.investing_cf / 1000000000,
-                    financing_cf: companyData.financing_cf / 1000000000
+                    operating_cf: companyData.operating_cf / 100000000,
+                    investing_cf: companyData.investing_cf / 100000000,
+                    financing_cf: companyData.financing_cf / 100000000
                   }]}
                   margin={{ top: 20, right: 30, left: 20, bottom: 5 }}
                   barCategoryGap={0}
@@ -233,21 +233,21 @@ const FinancialCharts: React.FC<FinancialChartsProps> = ({ companyData }) => {
                   <div style={{ textAlign: 'center' }}>
                     <div style={{ color: '#48bb78', fontWeight: 'bold' }}>営業キャッシュフロー</div>
                     <div style={{ fontSize: '16px', marginTop: '5px' }}>
-                      {companyData.operating_cf >= 0 ? '+' : ''}{(companyData.operating_cf / 1000000000).toFixed(1)}億円
+                      {companyData.operating_cf >= 0 ? '+' : ''}{(companyData.operating_cf / 100000000).toFixed(1)}億円
                     </div>
                     <div style={{ fontSize: '12px', color: '#666', marginTop: '3px' }}>本業での現金創出力</div>
                   </div>
                   <div style={{ textAlign: 'center' }}>
                     <div style={{ color: '#ed8936', fontWeight: 'bold' }}>投資キャッシュフロー</div>
                     <div style={{ fontSize: '16px', marginTop: '5px' }}>
-                      {companyData.investing_cf >= 0 ? '+' : ''}{(companyData.investing_cf / 1000000000).toFixed(1)}億円
+                      {companyData.investing_cf >= 0 ? '+' : ''}{(companyData.investing_cf / 100000000).toFixed(1)}億円
                     </div>
                     <div style={{ fontSize: '12px', color: '#666', marginTop: '3px' }}>設備投資・M&A等</div>
                   </div>
                   <div style={{ textAlign: 'center' }}>
                     <div style={{ color: '#667eea', fontWeight: 'bold' }}>財務キャッシュフロー</div>
                     <div style={{ fontSize: '16px', marginTop: '5px' }}>
-                      {companyData.financing_cf >= 0 ? '+' : ''}{(companyData.financing_cf / 1000000000).toFixed(1)}億円
+                      {companyData.financing_cf >= 0 ? '+' : ''}{(companyData.financing_cf / 100000000).toFixed(1)}億円
                     </div>
                     <div style={{ fontSize: '12px', color: '#666', marginTop: '3px' }}>資金調達・返済等</div>
                   </div>
