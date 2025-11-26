@@ -40,6 +40,8 @@ AWS Lambda、DynamoDB、React、Gemini AIを組み合わせた現代的なフル
 
 ## システム構成
 
+![AWSアーキテクチャ図](docs/aws-architecture.png)
+
 ```
 ├── バックエンド (AWS Lambda + DynamoDB)
 │   ├── Lambda Function URL (RESTful API)
