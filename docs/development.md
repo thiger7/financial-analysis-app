@@ -27,19 +27,19 @@ AWS_DEFAULT_REGION=ap-northeast-1
 ### 1. XBRLファイルのダウンロード
 
 ```bash
-python xbrlfile_collect.py
+python scripts/xbrlfile_collect.py
 ```
 
 ### 2. 財務データの抽出
 
 ```bash
-python collect_financial_data.py
+python scripts/collect_financial_data.py
 ```
 
 ### 3. DynamoDBへのアップロード
 
 ```bash
-python upload_to_dynamodb.py
+python scripts/upload_to_dynamodb.py
 ```
 
 ### 4. Lambda関数のデプロイ
