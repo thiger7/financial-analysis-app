@@ -4,7 +4,7 @@ EDINET APIから日本企業のXBRLファイルをダウンロードし、財務
 
 ## URL
 
-https://dzoy3qvolg5u5.cloudfront.net/
+https://finance.thiger7.com/
 
 ## スクリーンショット
 
