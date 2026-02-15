@@ -8,6 +8,9 @@ financial_data.json
 financial_data_copy.json
 financial_data_bak.json
 
+# CDK context cache
+cdk/cdk.context.json
+
 # Lambda deployment files
 *.zip
 lambda_layer/
