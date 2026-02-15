@@ -13,10 +13,17 @@ import * as events from 'aws-cdk-lib/aws-events';
 import * as targets from 'aws-cdk-lib/aws-events-targets';
 import * as sqs from 'aws-cdk-lib/aws-sqs';
 import * as cognito from 'aws-cdk-lib/aws-cognito';
+import * as route53 from 'aws-cdk-lib/aws-route53';
+import * as route53Targets from 'aws-cdk-lib/aws-route53-targets';
+import * as acm from 'aws-cdk-lib/aws-certificatemanager';
 import { Construct } from 'constructs';
 
+interface FinancialApiStackProps extends cdk.StackProps {
+  certificate: acm.ICertificate;
+}
+
 export class FinancialApiStack extends cdk.Stack {
-  constructor(scope: Construct, id: string, props?: cdk.StackProps) {
+  constructor(scope: Construct, id: string, props: FinancialApiStackProps) {
     super(scope, id, props);
 
     // Lambda関数1: 企業データ取得
@@ -133,6 +140,12 @@ export class FinancialApiStack extends cdk.Stack {
       integration: companyAnalysisIntegration,
     });
 
+    // 既存のRoute53ホストゾーンを参照
+    const hostedZone = route53.HostedZone.fromHostedZoneAttributes(this, 'SharedZone', {
+      hostedZoneId: 'Z01875012Q5WSLEJKH5KJ',
+      zoneName: 'thiger7.com',
+    });
+
     // 既存のS3バケットを参照
     const websiteBucket = s3.Bucket.fromBucketName(this, 'WebsiteBucket', 'financial-dashboard-host');
 
@@ -147,6 +160,8 @@ export class FinancialApiStack extends cdk.Stack {
         cachedMethods: cloudfront.CachedMethods.CACHE_GET_HEAD,
         cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
       },
+      domainNames: ['finance.thiger7.com'],
+      certificate: props.certificate,
       defaultRootObject: 'index.html',
       errorResponses: [
         {
@@ -162,6 +177,13 @@ export class FinancialApiStack extends cdk.Stack {
           ttl: cdk.Duration.minutes(30),
         },
       ],
+    });
+
+    // Route53 Aレコード（CloudFrontへのAlias）
+    new route53.ARecord(this, 'FinanceRecord', {
+      zone: hostedZone,
+      recordName: 'finance',
+      target: route53.RecordTarget.fromAlias(new route53Targets.CloudFrontTarget(distribution)),
     });
 
     // SQSキュー（デッドレターキューとメインキュー）
@@ -402,8 +424,8 @@ export class FinancialApiStack extends cdk.Stack {
           cognito.OAuthScope.EMAIL,
           cognito.OAuthScope.PROFILE,
         ],
-        callbackUrls: ['https://dzoy3qvolg5u5.cloudfront.net'],
-        logoutUrls: ['https://dzoy3qvolg5u5.cloudfront.net'],
+        callbackUrls: ['https://finance.thiger7.com'],
+        logoutUrls: ['https://finance.thiger7.com'],
       },
     });
 

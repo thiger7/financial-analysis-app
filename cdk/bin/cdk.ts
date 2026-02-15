@@ -1,21 +1,21 @@
 #!/usr/bin/env node
 import * as cdk from 'aws-cdk-lib';
 import { FinancialApiStack } from '../lib/cdk-stack';
+import { CertificateStack } from '../lib/certificate-stack';
 
 const app = new cdk.App();
+
+const account = process.env.CDK_DEFAULT_ACCOUNT;
+
+// ACM証明書スタック（us-east-1 — CloudFront用）
+const certStack = new CertificateStack(app, 'FinancialCertificateStack', {
+  env: { account, region: 'us-east-1' },
+  crossRegionReferences: true,
+});
+
+// メインスタック（ap-northeast-1）
 new FinancialApiStack(app, 'FinancialApiStack', {
-  env: { account: process.env.CDK_DEFAULT_ACCOUNT, region: process.env.CDK_DEFAULT_REGION },
-  /* If you don't specify 'env', this stack will be environment-agnostic.
-   * Account/Region-dependent features and context lookups will not work,
-   * but a single synthesized template can be deployed anywhere. */
-
-  /* Uncomment the next line to specialize this stack for the AWS Account
-   * and Region that are implied by the current CLI configuration. */
-  // env: { account: process.env.CDK_DEFAULT_ACCOUNT, region: process.env.CDK_DEFAULT_REGION },
-
-  /* Uncomment the next line if you know exactly what Account and Region you
-   * want to deploy the stack to. */
-  // env: { account: '123456789012', region: 'us-east-1' },
-
-  /* For more information, see https://docs.aws.amazon.com/cdk/latest/guide/environments.html */
+  env: { account, region: 'ap-northeast-1' },
+  crossRegionReferences: true,
+  certificate: certStack.certificate,
 });
